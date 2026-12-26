@@ -1,0 +1,4 @@
+# infra/ansible/inventory.ini.example
+# Copie este arquivo para inventory.ini e preencha com os hosts reais.
+[all]
+server1.example.com ansible_user=deploy

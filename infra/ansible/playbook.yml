@@ -1,0 +1,13 @@
+# infra/ansible/playbook.yml
+- hosts: all
+  become: true
+  tasks:
+    - name: Instala Docker
+      apt:
+        name: docker.io
+        state: present
+    - name: Agenda verificacao diaria de certificados
+      cron:
+        name: "lordam-cert-check"
+        hour: "3"
+        job: "docker exec lordam-backend python -m app.jobs.cert_check_job"
