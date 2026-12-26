@@ -1,5 +1,4 @@
 # backend/tests/unit/test_config.py
-import os
 from app.config import get_settings
 
 def test_settings_reads_env(monkeypatch):

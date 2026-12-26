@@ -1,4 +1,6 @@
-import json, logging, io
+import json
+import logging
+
 from app.logging_config import configure_logging
 
 def test_log_record_is_json(capsys):

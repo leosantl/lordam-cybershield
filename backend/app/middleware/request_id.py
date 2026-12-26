@@ -1,5 +1,7 @@
 # backend/app/middleware/request_id.py
-import uuid, logging
+import logging
+import uuid
+
 from starlette.middleware.base import BaseHTTPMiddleware
 
 logger = logging.getLogger("lordam.access")
