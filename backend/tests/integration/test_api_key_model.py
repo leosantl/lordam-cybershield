@@ -1,7 +1,8 @@
 import hashlib
+import uuid
 
 import pytest
-from sqlalchemy import select, inspect
+from sqlalchemy import select, inspect, text
 from sqlalchemy.exc import IntegrityError
 from app.database import AsyncSessionLocal
 from app.models.tenant import Tenant
@@ -15,16 +16,20 @@ def _fake_key_hash(raw: str) -> str:
 
 @pytest.mark.asyncio
 async def test_api_key_table_roundtrip():
+    tid = uuid.uuid4()
     async with AsyncSessionLocal() as session:
-        t = Tenant(name="Acme", slug="acme-api-key-test")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        t = Tenant(id=tid, name="Acme", slug="acme-api-key-test")
         session.add(t)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         key_hash = _fake_key_hash("fake-raw-key-roundtrip")
         ak = ApiKey(tenant_id=t.id, name="CI pipeline", key_hash=key_hash)
         session.add(ak)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         got = (
             await session.execute(select(ApiKey).where(ApiKey.tenant_id == t.id))
         ).scalar_one()
@@ -49,17 +54,21 @@ async def test_api_key_model_has_no_plaintext_key_column():
 
 @pytest.mark.asyncio
 async def test_api_key_hash_must_be_unique():
+    tid = uuid.uuid4()
     async with AsyncSessionLocal() as session:
-        t = Tenant(name="Acme", slug="acme-api-key-unique-test")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        t = Tenant(id=tid, name="Acme", slug="acme-api-key-unique-test")
         session.add(t)
         await session.commit()
 
         key_hash = _fake_key_hash("fake-raw-key-unique")
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         ak1 = ApiKey(tenant_id=t.id, name="Key 1", key_hash=key_hash)
         session.add(ak1)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         ak2 = ApiKey(tenant_id=t.id, name="Key 2", key_hash=key_hash)
         session.add(ak2)
         with pytest.raises(IntegrityError):

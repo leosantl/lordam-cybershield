@@ -1,5 +1,7 @@
+import uuid
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from app.database import AsyncSessionLocal
 from app.models.tenant import Tenant
@@ -10,21 +12,27 @@ from app.models.user_role import UserRole
 
 @pytest.mark.asyncio
 async def test_user_role_table_roundtrip():
+    tid = uuid.uuid4()
     async with AsyncSessionLocal() as session:
-        t = Tenant(name="Acme", slug="acme-user-role-test")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        t = Tenant(id=tid, name="Acme", slug="acme-user-role-test")
         session.add(t)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         u = User(tenant_id=t.id, email="user-role@acme.test", password_hash="hashed")
         session.add(u)
         await session.commit()
 
+        # `roles` nao tem tenant_id e nao e afetada por RLS.
         role = (await session.execute(select(Role).where(Role.name == "analista"))).scalar_one()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         ur = UserRole(tenant_id=t.id, user_id=u.id, role_id=role.id)
         session.add(ur)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         got = (
             await session.execute(
                 select(UserRole).where(UserRole.user_id == u.id, UserRole.role_id == role.id)
@@ -37,21 +45,26 @@ async def test_user_role_table_roundtrip():
 
 @pytest.mark.asyncio
 async def test_user_role_unique_per_tenant_user_role():
+    tid = uuid.uuid4()
     async with AsyncSessionLocal() as session:
-        t = Tenant(name="Acme", slug="acme-user-role-unique-test")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        t = Tenant(id=tid, name="Acme", slug="acme-user-role-unique-test")
         session.add(t)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         u = User(tenant_id=t.id, email="user-role-dup@acme.test", password_hash="hashed")
         session.add(u)
         await session.commit()
 
         role = (await session.execute(select(Role).where(Role.name == "analista"))).scalar_one()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         ur1 = UserRole(tenant_id=t.id, user_id=u.id, role_id=role.id)
         session.add(ur1)
         await session.commit()
 
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         ur2 = UserRole(tenant_id=t.id, user_id=u.id, role_id=role.id)
         session.add(ur2)
         with pytest.raises(IntegrityError):
