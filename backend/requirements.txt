@@ -6,6 +6,12 @@ alembic==1.13.3
 pydantic==2.9.2
 pydantic-settings==2.5.2
 passlib[bcrypt]==1.7.4
+# passlib 1.7.4 predates bcrypt 4.x's removal of the `__about__` module that
+# passlib's backend version-sniffing relies on; without this pin, pip
+# resolves bcrypt to a 4.x/5.x release and CryptContext(["bcrypt"]).hash()
+# raises AttributeError/ValueError. Pin to the last bcrypt release known to
+# work with passlib 1.7.4.
+bcrypt==4.0.1
 pyjwt==2.9.0
 pyotp==2.9.0
 cryptography==43.0.1

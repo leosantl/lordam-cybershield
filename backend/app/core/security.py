@@ -1,10 +1,23 @@
 # backend/app/core/security.py
-# Placeholder minimo exigido pelas fixtures da Task 23 (ver nota na linha 1304
-# do plano: "hash_password vem da Task 25; se executada fora de ordem,
-# implementar um placeholder passlib simples primeiro"). A Task 25 deve
-# completar este modulo com verify_password/create_access_token/decode_access_token.
-import bcrypt
+from datetime import datetime, timedelta, timezone
+from passlib.context import CryptContext
+import jwt
+from app.config import get_settings
 
+_pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
+    return _pwd_context.hash(password)
+
+def verify_password(password: str, password_hash: str) -> bool:
+    return _pwd_context.verify(password, password_hash)
+
+def create_access_token(claims: dict, expires_minutes: int | None = None) -> str:
+    settings = get_settings()
+    expire = datetime.now(timezone.utc) + timedelta(minutes=expires_minutes or settings.jwt_access_token_minutes)
+    payload = {**claims, "exp": expire}
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+def decode_access_token(token: str) -> dict:
+    settings = get_settings()
+    return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
