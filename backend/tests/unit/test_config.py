@@ -6,6 +6,23 @@ def test_settings_reads_env(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", "s3cr3t")
     monkeypatch.setenv("VAULT_MASTER_KEY", "k")
     get_settings.cache_clear()
-    settings = get_settings()
-    assert settings.database_url_app == "postgresql+asyncpg://u:p@localhost/db"
-    assert settings.jwt_secret == "s3cr3t"
+    try:
+        settings = get_settings()
+        assert settings.database_url_app == "postgresql+asyncpg://u:p@localhost/db"
+        assert settings.jwt_secret == "s3cr3t"
+    finally:
+        # `get_settings` e @lru_cache (singleton por processo): sem este
+        # cache_clear(), o Settings construido acima com os valores falsos
+        # desta monkeypatch (inclusive VAULT_MASTER_KEY="k", uma chave Fernet
+        # invalida) fica em cache e e devolvido para QUALQUER chamada de
+        # get_settings() pelo resto do processo pytest -- mesmo depois do
+        # monkeypatch reverter as env vars no teardown deste teste. Achado
+        # durante a verificacao end-to-end da Task 51 (CI): sem este fix,
+        # rodar `pytest tests/unit tests/integration` em um unico processo
+        # (como o job `test` do CI faz) corrompe get_settings() para o
+        # restante da suite assim que este teste roda, derrubando com 500
+        # (Fernet key invalida) todo teste/fixture posterior que chama
+        # get_vault_client() -- qualquer rota que passe por
+        # /v1/auth/mfa/setup (register/login/mfa fixtures em conftest.py),
+        # nao um problema real de rate limit, vault ou login lookup.
+        get_settings.cache_clear()
