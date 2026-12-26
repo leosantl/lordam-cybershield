@@ -223,3 +223,12 @@ async def client_tenant_a(tenant_a):
 @pytest_asyncio.fixture
 async def client_tenant_a_as_cliente(tenant_a):
     return await _build_authenticated_client(tenant_a, "cliente", "cliente-a")
+
+
+@pytest_asyncio.fixture
+async def client_tenant_b(tenant_b):
+    # Fixture pedida pela Task 38 (linha 2125 do plano): mesmo padrao de
+    # `client_tenant_a` acima, mas autenticando dentro de `tenant_b` -- usa
+    # o mesmo helper `_build_authenticated_client` (Task 36), que ja aceita
+    # qualquer tenant.
+    return await _build_authenticated_client(tenant_b, "administrador", "admin-b")
