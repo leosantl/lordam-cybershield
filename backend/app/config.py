@@ -1,9 +1,12 @@
 # backend/app/config.py
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_REPO_ROOT_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=_REPO_ROOT_ENV_FILE, extra="ignore")
 
     database_url_owner: str = ""
     database_url_app: str
