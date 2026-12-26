@@ -17,11 +17,14 @@
 #    explicito.
 import uuid
 
+import pytest
 import pytest_asyncio
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.core.security import hash_password
 from app.database import AsyncSessionLocal
+from app.main import app
 from app.models.tenant import Tenant
 from app.models.user import User
 
@@ -63,6 +66,26 @@ async def tenant_a_user(tenant_a):
         await session.commit()
         # Ver comentario em tenant_a sobre nao chamar refresh() apos commit.
         return u
+
+
+@pytest.fixture
+def registered_user():
+    # Fixture pedida pela Task 30 (linha 1679 do plano): "em
+    # backend/tests/conftest.py, chamando o endpoint /v1/auth/register
+    # via TestClient" -- adicao local ao conftest compartilhado (base para
+    # as tasks seguintes de login/MFA, assim como as fixtures de tenant_a/
+    # tenant_b acima vieram da Task 24). Usa um e-mail unico por chamada
+    # para nao colidir com outras fixtures/testes que tambem registram
+    # usuarios no mesmo banco de teste.
+    client = TestClient(app)
+    email = f"login-{uuid.uuid4().hex[:10]}@example.com"
+    resp = client.post(
+        "/v1/auth/register",
+        json={"email": email, "password": "Secret123!", "tenant_name": "LoginCo"},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    return {"id": body["id"], "email": body["email"], "tenant_id": body["tenant_id"]}
 
 
 @pytest_asyncio.fixture

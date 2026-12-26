@@ -23,16 +23,16 @@
 #    nas tabelas users/user_roles sem precisar de nenhum ajuste adicional.
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import select, text
 
-from app.core.security import hash_password
-from app.database import AsyncSessionLocal
+from app.core.security import create_access_token, hash_password, verify_password
+from app.database import AsyncSessionLocal, engine_owner
 from app.models.rbac import Role
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_role import UserRole
-from app.schemas.auth import RegisterRequest
+from app.schemas.auth import LoginRequest, LoginStep1Response, RegisterRequest
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
@@ -61,3 +61,43 @@ async def register(payload: RegisterRequest):
         session.add(UserRole(tenant_id=tenant.id, user_id=user.id, role_id=admin_role.id))
         await session.commit()
         return {"id": str(user.id), "email": user.email, "tenant_id": str(tenant.id)}
+
+
+@router.post("/login", response_model=LoginStep1Response)
+async def login(payload: LoginRequest):
+    # EXCECAO CONTROLADA DE SEGURANCA (Task 30, prevista na propria linha 1703
+    # do plano): nesta etapa do login o tenant_id ainda nao e conhecido -- e
+    # exatamente o que esta busca por e-mail precisa descobrir. Uma sessao
+    # normal (AsyncSessionLocal / role lordam_app) roda sob FORCE ROW LEVEL
+    # SECURITY (Task 23), cuja policy em `users` exige que
+    # app.current_tenant_id ja esteja setado para qualquer linha ser visivel;
+    # como ele ainda nao esta, essa sessao enxergaria zero linhas para
+    # QUALQUER e-mail, tornando login impossivel.
+    #
+    # Por isso, e SOMENTE para esta consulta pontual, usamos uma conexao
+    # direta via `engine_owner` (role lordam_owner, superusuario do container
+    # -- ver app/database.py), que ignora RLS. A partir daqui, tudo o que
+    # segue (o JWT de desafio MFA abaixo, e o access token final emitido na
+    # Task 33) volta a ser escopado ao tenant_id encontrado nesta linha.
+    # Nenhuma outra rota/consulta de negocio usa este bypass -- e um unico
+    # SELECT, com o e-mail passado como bind parameter (sem risco de
+    # injecao), que nao abre nenhuma superficie de escrita.
+    async with engine_owner.connect() as owner_conn:
+        user = (
+            await owner_conn.execute(
+                text("SELECT id, tenant_id, password_hash FROM users WHERE email = :email"),
+                {"email": payload.email},
+            )
+        ).first()
+
+    # Resposta 401 generica e identica tanto para e-mail inexistente quanto
+    # para senha errada, para nao revelar quais e-mails estao cadastrados em
+    # algum tenant (ver Observacao da Task 30 / cobertura na Task 67).
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="credenciais invalidas")
+
+    challenge = create_access_token(
+        {"sub": str(user.id), "tenant_id": str(user.tenant_id), "purpose": "mfa_challenge"},
+        expires_minutes=5,
+    )
+    return LoginStep1Response(mfa_required=True, mfa_challenge_token=challenge)

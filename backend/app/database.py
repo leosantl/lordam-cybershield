@@ -9,6 +9,15 @@ from app.config import get_settings
 engine_app = create_async_engine(get_settings().database_url_app, poolclass=NullPool)
 AsyncSessionLocal = async_sessionmaker(engine_app, expire_on_commit=False, class_=AsyncSession)
 
+# Conexao com a role "owner" (lordam_owner, superusuario do container Postgres
+# -- ver POSTGRES_USER em infra/docker-compose.yml). Usada SOMENTE pela Task 30
+# (login etapa 1) para a busca de usuario por e-mail quando o tenant_id ainda
+# nao e conhecido: ver comentario detalhado em app/api/v1/auth.py::login.
+# Nenhuma outra rota de negocio deve usar esta conexao.
+engine_owner = create_async_engine(
+    get_settings().database_url_owner or get_settings().database_url_app, poolclass=NullPool
+)
+
 
 async def check_db_connection() -> None:
     async with engine_app.connect() as conn:
