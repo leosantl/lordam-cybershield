@@ -3,12 +3,14 @@ from fastapi import FastAPI, Request, Response
 from app.logging_config import configure_logging
 from app.database import check_db_connection
 from app.middleware.tenant_context import TenantContextMiddleware
+from app.api.v1.auth import router as auth_router
 
 configure_logging()
 
 app = FastAPI(title="LORDAM CyberShield Enterprise API", version="1.0.0-fase1")
 
 app.add_middleware(TenantContextMiddleware)
+app.include_router(auth_router)
 
 @app.get("/v1/_whoami")
 async def whoami(request: Request):
