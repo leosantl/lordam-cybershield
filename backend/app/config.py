@@ -10,6 +10,11 @@ class Settings(BaseSettings):
 
     database_url_owner: str = ""
     database_url_app: str
+    # Role minima e dedicada (lordam_login_lookup, Task 30 follow-up de
+    # seguranca): usada SOMENTE para o lookup de usuario por e-mail na
+    # etapa 1 do login, antes do tenant_id ser conhecido. Ver
+    # alembic/versions/0012_login_lookup_role.py e app/database.py.
+    database_url_login_lookup: str = ""
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     jwt_access_token_minutes: int = 15

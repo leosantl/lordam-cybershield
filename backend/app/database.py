@@ -9,13 +9,26 @@ from app.config import get_settings
 engine_app = create_async_engine(get_settings().database_url_app, poolclass=NullPool)
 AsyncSessionLocal = async_sessionmaker(engine_app, expire_on_commit=False, class_=AsyncSession)
 
-# Conexao com a role "owner" (lordam_owner, superusuario do container Postgres
-# -- ver POSTGRES_USER em infra/docker-compose.yml). Usada SOMENTE pela Task 30
-# (login etapa 1) para a busca de usuario por e-mail quando o tenant_id ainda
-# nao e conhecido: ver comentario detalhado em app/api/v1/auth.py::login.
+# Conexao com a role minima e dedicada `lordam_login_lookup` (Task 30,
+# follow-up de seguranca -- ver alembic/versions/0012_login_lookup_role.py).
+# Usada SOMENTE pelo lookup de usuario por e-mail na etapa 1 do login,
+# quando o tenant_id ainda nao e conhecido: ver comentario detalhado em
+# app/api/v1/auth.py::login.
+#
+# Importante: esta role NAO e `lordam_owner` (que e o superusuario real do
+# container Postgres -- ver POSTGRES_USER em infra/docker-compose.yml, a
+# mesma role que roda as migracoes). Uma primeira versao deste fix usava
+# lordam_owner para esta consulta, mas isso violava o principio de menor
+# privilegio: uma rota de negocio nao deve depender de uma conexao de
+# superusuario so para um SELECT. `lordam_login_lookup` tem BYPASSRLS (o
+# unico motivo de existir -- sem tenant_id conhecido, nenhuma role sujeita
+# a RLS enxergaria a linha) mas NAO e superusuario e so tem GRANT SELECT
+# em 4 colunas de `users` (id, tenant_id, password_hash, email -- a ultima
+# necessaria so para o WHERE, ver migracao 0012) -- nada mais.
+#
 # Nenhuma outra rota de negocio deve usar esta conexao.
-engine_owner = create_async_engine(
-    get_settings().database_url_owner or get_settings().database_url_app, poolclass=NullPool
+engine_login_lookup = create_async_engine(
+    get_settings().database_url_login_lookup, poolclass=NullPool
 )
 
 

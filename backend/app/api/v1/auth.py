@@ -27,7 +27,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select, text
 
 from app.core.security import create_access_token, hash_password, verify_password
-from app.database import AsyncSessionLocal, engine_owner
+from app.database import AsyncSessionLocal, engine_login_lookup
 from app.models.rbac import Role
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -75,16 +75,20 @@ async def login(payload: LoginRequest):
     # QUALQUER e-mail, tornando login impossivel.
     #
     # Por isso, e SOMENTE para esta consulta pontual, usamos uma conexao
-    # direta via `engine_owner` (role lordam_owner, superusuario do container
-    # -- ver app/database.py), que ignora RLS. A partir daqui, tudo o que
-    # segue (o JWT de desafio MFA abaixo, e o access token final emitido na
-    # Task 33) volta a ser escopado ao tenant_id encontrado nesta linha.
-    # Nenhuma outra rota/consulta de negocio usa este bypass -- e um unico
-    # SELECT, com o e-mail passado como bind parameter (sem risco de
-    # injecao), que nao abre nenhuma superficie de escrita.
-    async with engine_owner.connect() as owner_conn:
+    # direta via `engine_login_lookup` (role lordam_login_lookup -- ver
+    # app/database.py e alembic/versions/0012_login_lookup_role.py), que
+    # tem BYPASSRLS mas NAO e superusuario: ela so tem GRANT SELECT nas 3
+    # colunas abaixo de `users`, nada mais. (Uma primeira versao deste fix
+    # usava `lordam_owner`, o superusuario real do Postgres usado para
+    # rodar as migracoes -- corrigido apos revisao de seguranca por violar
+    # o principio de menor privilegio.) A partir daqui, tudo o que segue (o
+    # JWT de desafio MFA abaixo, e o access token final emitido na Task 33)
+    # volta a ser escopado ao tenant_id encontrado nesta linha. Nenhuma
+    # outra rota/consulta de negocio usa esta role -- e um unico SELECT,
+    # com o e-mail passado como bind parameter (sem risco de injecao).
+    async with engine_login_lookup.connect() as lookup_conn:
         user = (
-            await owner_conn.execute(
+            await lookup_conn.execute(
                 text("SELECT id, tenant_id, password_hash FROM users WHERE email = :email"),
                 {"email": payload.email},
             )
