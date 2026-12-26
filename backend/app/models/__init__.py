@@ -4,3 +4,4 @@ from app.models.rbac import Role, Permission  # noqa: F401
 from app.models.user import User  # noqa: F401
 from app.models.user_role import UserRole  # noqa: F401
 from app.models.api_key import ApiKey  # noqa: F401
+from app.models.health import AgentVersion, ServiceHealth  # noqa: F401
