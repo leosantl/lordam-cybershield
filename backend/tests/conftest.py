@@ -232,3 +232,18 @@ async def client_tenant_b(tenant_b):
     # o mesmo helper `_build_authenticated_client` (Task 36), que ja aceita
     # qualquer tenant.
     return await _build_authenticated_client(tenant_b, "administrador", "admin-b")
+
+
+@pytest_asyncio.fixture
+async def client_tenant_a_token(tenant_a):
+    # Fixture pedida pelo teste literal da Task 41 (linha 2306 do plano):
+    # ao contrario de `client_tenant_a` (Task 36), que devolve um TestClient
+    # ja configurado com o header Authorization, aqui o teste quer so a
+    # string do access_token. O plano cita essa fixture como parte da
+    # consolidacao da Task 43 (ainda nao implementada) -- mesmo padrao de
+    # forward-reference das Tasks 22-24/36/38. Reaproveita o helper
+    # `_build_authenticated_client` (Task 36) por completo, extraindo o
+    # token do header Authorization default do client resultante em vez de
+    # duplicar o fluxo register/login/mfa.
+    client = await _build_authenticated_client(tenant_a, "administrador", "token-a")
+    return client.headers["Authorization"].removeprefix("Bearer ")
