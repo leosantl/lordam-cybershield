@@ -18,16 +18,19 @@
 import uuid
 from urllib.parse import parse_qs, urlparse
 
+import pyotp
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.security import hash_password
 from app.database import AsyncSessionLocal
 from app.main import app
+from app.models.rbac import Role
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.models.user_role import UserRole
 
 
 @pytest_asyncio.fixture
@@ -163,3 +166,60 @@ async def tenant_b_user(tenant_b):
         await session.commit()
         # Ver comentario em tenant_a sobre nao chamar refresh() apos commit.
         return u
+
+
+async def _build_authenticated_client(tenant, role_name: str, email_prefix: str) -> TestClient:
+    # Helper local (Task 36) para as fixtures `client_tenant_a` e
+    # `client_tenant_a_as_cliente` abaixo. O plano (linha 2005) cita essas
+    # fixtures como "consolidadas na Task 42", mas essa consolidacao na
+    # verdade so acontece na Task 43 (ainda nao implementada) -- mesmo
+    # padrao de forward-reference ja visto nas Tasks 22-24. Construimos
+    # aqui versoes locais minimas; a Task 43 deve substituir/deduplicar.
+    #
+    # Diferente de `registered_user`/`logged_in_step1` (que usam
+    # POST /v1/auth/register, sempre criando um tenant NOVO), aqui
+    # precisamos autenticar um usuario DENTRO de um tenant ja existente
+    # (o `tenant_a` da fixture acima) -- por isso o usuario e o seu papel
+    # (UserRole) sao inseridos diretamente via SQLAlchemy, igual ao padrao
+    # ja usado por `tenant_a_user`/`tenant_b_user`. A partir dai o fluxo de
+    # login e identico ao das outras fixtures (step1 -> mfa/setup ->
+    # mfa/verify) para obter um access_token final com o papel certo.
+    password = "Secret123!"
+    email = f"{email_prefix}-{uuid.uuid4().hex[:10]}@example.com"
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant.id)})
+        role = (await session.execute(select(Role).where(Role.name == role_name))).scalar_one()
+        user = User(tenant_id=tenant.id, email=email, password_hash=hash_password(password))
+        session.add(user)
+        await session.flush()
+        session.add(UserRole(tenant_id=tenant.id, user_id=user.id, role_id=role.id))
+        await session.commit()
+
+    client = TestClient(app)
+    login_resp = client.post("/v1/auth/login", json={"email": email, "password": password})
+    assert login_resp.status_code == 200
+    mfa_challenge_token = login_resp.json()["mfa_challenge_token"]
+
+    setup_resp = client.post("/v1/auth/mfa/setup", json={"mfa_challenge_token": mfa_challenge_token})
+    assert setup_resp.status_code == 200
+    otpauth_url = setup_resp.json()["otpauth_url"]
+    secret = parse_qs(urlparse(otpauth_url).query)["secret"][0]
+
+    verify_resp = client.post("/v1/auth/mfa/verify", json={
+        "mfa_challenge_token": mfa_challenge_token,
+        "totp_code": pyotp.TOTP(secret).now(),
+    })
+    assert verify_resp.status_code == 200
+    access_token = verify_resp.json()["access_token"]
+    client.headers.update({"Authorization": f"Bearer {access_token}"})
+    return client
+
+
+@pytest_asyncio.fixture
+async def client_tenant_a(tenant_a):
+    return await _build_authenticated_client(tenant_a, "administrador", "admin-a")
+
+
+@pytest_asyncio.fixture
+async def client_tenant_a_as_cliente(tenant_a):
+    return await _build_authenticated_client(tenant_a, "cliente", "cliente-a")
