@@ -5,6 +5,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.audit import write_audit_event
 
 @dataclass
 class IssuedCertificate:
@@ -26,3 +28,16 @@ def issue_dev_certificate(common_name: str, valid_days: int = 90) -> IssuedCerti
     )
     pem = cert.public_bytes(serialization.Encoding.PEM).decode()
     return IssuedCertificate(pem=pem, not_valid_before=not_before, not_valid_after=not_after)
+
+
+ALERT_THRESHOLD_DAYS = 30
+
+async def check_certificate_expiry_and_alert(session: AsyncSession, *, tenant_id: str, actor_user_id: str,
+                                               common_name: str, not_valid_after: datetime) -> bool:
+    days_left = (not_valid_after - datetime.now(timezone.utc)).days
+    if days_left <= ALERT_THRESHOLD_DAYS:
+        await write_audit_event(session, tenant_id=tenant_id, actor_user_id=actor_user_id,
+                                 action="certificate.expiry_warning", resource_type="certificate",
+                                 payload={"common_name": common_name, "days_left": days_left})
+        return True
+    return False
