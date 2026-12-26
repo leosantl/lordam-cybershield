@@ -6,6 +6,7 @@ from app.middleware.tenant_context import TenantContextMiddleware
 from app.api.v1.auth import router as auth_router
 from app.api.v1.tenants import router as tenants_router
 from app.api.v1.audit import router as audit_router
+from app.api.v1.users import router as users_router
 
 configure_logging()
 
@@ -15,6 +16,7 @@ app.add_middleware(TenantContextMiddleware)
 app.include_router(auth_router)
 app.include_router(tenants_router)
 app.include_router(audit_router)
+app.include_router(users_router)
 
 @app.get("/v1/_whoami")
 async def whoami(request: Request):
