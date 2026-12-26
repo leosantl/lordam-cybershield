@@ -88,6 +88,36 @@ def registered_user():
     return {"id": body["id"], "email": body["email"], "tenant_id": body["tenant_id"]}
 
 
+@pytest.fixture
+def logged_in_step1():
+    # Fixture pedida pela Task 31 (linha 1727 do plano): registra um usuario
+    # novo e completa a etapa 1 do login (/v1/auth/login) via TestClient,
+    # devolvendo o mfa_challenge_token que a Task 31 (mfa/setup) e tasks
+    # seguintes (mfa/verify) precisam. Mesmo padrao de `registered_user`
+    # (Task 30) -- e-mail unico por chamada para nao colidir com outros
+    # testes que rodam contra o mesmo banco.
+    client = TestClient(app)
+    email = f"mfa-{uuid.uuid4().hex[:10]}@example.com"
+    password = "Secret123!"
+    register_resp = client.post(
+        "/v1/auth/register",
+        json={"email": email, "password": password, "tenant_name": "MfaCo"},
+    )
+    assert register_resp.status_code == 201
+    register_body = register_resp.json()
+
+    login_resp = client.post("/v1/auth/login", json={"email": email, "password": password})
+    assert login_resp.status_code == 200
+    login_body = login_resp.json()
+
+    return {
+        "id": register_body["id"],
+        "email": email,
+        "tenant_id": register_body["tenant_id"],
+        "mfa_challenge_token": login_body["mfa_challenge_token"],
+    }
+
+
 @pytest_asyncio.fixture
 async def tenant_b_user(tenant_b):
     async with AsyncSessionLocal() as session:

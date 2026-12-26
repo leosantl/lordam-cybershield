@@ -8,6 +8,10 @@ node_modules/
 *.pem
 *.key
 vault_storage.enc
+# Cofre de segredos local (Task 31): qualquer *.enc e o diretorio onde ele
+# mora, independente do VAULT_STORAGE_PATH configurado em .env.
+*.enc
+/backend/data/
 .DS_Store
 dist/
 build/

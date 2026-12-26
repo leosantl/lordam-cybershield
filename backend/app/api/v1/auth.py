@@ -23,16 +23,18 @@
 #    nas tabelas users/user_roles sem precisar de nenhum ajuste adicional.
 import uuid
 
+import pyotp
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select, text
 
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
 from app.database import AsyncSessionLocal, engine_login_lookup
 from app.models.rbac import Role
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_role import UserRole
 from app.schemas.auth import LoginRequest, LoginStep1Response, RegisterRequest
+from app.services.vault_client import get_vault_client
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
@@ -105,3 +107,12 @@ async def login(payload: LoginRequest):
         expires_minutes=5,
     )
     return LoginStep1Response(mfa_required=True, mfa_challenge_token=challenge)
+
+
+@router.post("/mfa/setup")
+async def mfa_setup(payload: dict):
+    claims = decode_access_token(payload["mfa_challenge_token"])
+    secret = pyotp.random_base32()
+    get_vault_client().set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
+    otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(name=claims["sub"], issuer_name="LORDAM CyberShield")
+    return {"otpauth_url": otpauth_url}
