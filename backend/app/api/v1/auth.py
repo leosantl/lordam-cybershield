@@ -111,7 +111,15 @@ async def login(payload: LoginRequest):
 
 @router.post("/mfa/setup")
 async def mfa_setup(payload: dict):
-    claims = decode_access_token(payload["mfa_challenge_token"])
+    # Fix aplicado na Task 33 (flagged na revisao da Task 31): sem este
+    # try/except, um mfa_challenge_token expirado/invalido (ou qualquer
+    # string arbitraria) faz decode_access_token levantar e vazar um 500
+    # cru, em vez do 401 que o TenantContextMiddleware (Task 26) ja devolve
+    # para o mesmo tipo de falha de decodificacao.
+    try:
+        claims = decode_access_token(payload["mfa_challenge_token"])
+    except Exception:
+        raise HTTPException(status_code=401, detail="invalid token")
     secret = pyotp.random_base32()
     get_vault_client().set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
     otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(name=claims["sub"], issuer_name="LORDAM CyberShield")
@@ -120,7 +128,12 @@ async def mfa_setup(payload: dict):
 
 @router.post("/mfa/verify", response_model=TokenResponse)
 async def mfa_verify(payload: MfaVerifyRequest):
-    claims = decode_access_token(payload.mfa_challenge_token)
+    # Mesmo fix de 401-vs-500 aplicado acima em mfa_setup -- ver comentario
+    # la para o motivo.
+    try:
+        claims = decode_access_token(payload.mfa_challenge_token)
+    except Exception:
+        raise HTTPException(status_code=401, detail="invalid token")
     secret = get_vault_client().get_secret(claims["tenant_id"], f"mfa:{claims['sub']}")
     if not secret or not pyotp.TOTP(secret).verify(payload.totp_code, valid_window=1):
         raise HTTPException(status_code=401, detail="codigo mfa invalido")

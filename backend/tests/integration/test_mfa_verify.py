@@ -22,3 +22,25 @@ def test_mfa_verify_rejects_wrong_code(logged_in_with_mfa_secret):
         "totp_code": "000000",
     })
     assert resp.status_code == 401
+
+
+# Testes abaixo cobrem o fix de consistencia 401-vs-500 (flagged na revisao
+# da Task 31, aplicado aqui na Task 33 junto com o novo endpoint mfa_verify):
+# tanto mfa_setup quanto mfa_verify chamam decode_access_token sem tratamento
+# de excecao algum; um mfa_challenge_token expirado/invalido deve devolver
+# 401 (como o TenantContextMiddleware da Task 26 ja faz), nao um 500 cru.
+def test_mfa_verify_rejects_garbage_challenge_token_with_401():
+    client = TestClient(app)
+    resp = client.post("/v1/auth/mfa/verify", json={
+        "mfa_challenge_token": "token-invalido-ou-expirado",
+        "totp_code": "000000",
+    })
+    assert resp.status_code == 401
+
+
+def test_mfa_setup_rejects_garbage_challenge_token_with_401():
+    client = TestClient(app)
+    resp = client.post("/v1/auth/mfa/setup", json={
+        "mfa_challenge_token": "token-invalido-ou-expirado",
+    })
+    assert resp.status_code == 401
