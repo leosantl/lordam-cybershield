@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.next/
+.env
+.env.*.local
+*.pem
+*.key
+vault_storage.enc
+.DS_Store
+dist/
+build/
