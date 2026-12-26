@@ -9,3 +9,41 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r backend/requirements-dev.txt
       - run: cd backend && ruff check .
+
+  test:
+    runs-on: ubuntu-latest
+    needs: lint
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lordam_owner
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: lordam
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lordam_owner -d lordam"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL_OWNER: postgresql+asyncpg://lordam_owner:ci_password@localhost:5432/lordam
+      DATABASE_URL_APP: postgresql+asyncpg://lordam_app:change_me_in_env@localhost:5432/lordam
+      # Role minima e dedicada lordam_login_lookup (Task 30, ver
+      # backend/alembic/versions/0012_login_lookup_role.py e
+      # backend/app/config.py::database_url_login_lookup) -- o plano original
+      # desta task (linhas 2717-2721) so previa DATABASE_URL_OWNER e
+      # DATABASE_URL_APP, mas isso predata esse fix de seguranca; sem esta
+      # variavel os testes de login (etapa 1) falham em CI.
+      DATABASE_URL_LOGIN_LOOKUP: postgresql+asyncpg://lordam_login_lookup:change_me_in_env@localhost:5432/lordam
+      JWT_SECRET: ci_secret
+      # Caminho gravavel para o storage do vault em CI (ver
+      # backend/app/config.py::vault_storage_path).
+      VAULT_STORAGE_PATH: /tmp/vault.enc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Gerar VAULT_MASTER_KEY (nunca fixo em texto no workflow)
+        run: python -c "from cryptography.fernet import Fernet; print('VAULT_MASTER_KEY=' + Fernet.generate_key().decode())" >> "$GITHUB_ENV"
+      - run: cd backend && alembic upgrade head && python -m app.scripts.seed
+      - run: cd backend && pytest tests/unit tests/integration -v
