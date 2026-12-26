@@ -33,7 +33,7 @@ from app.models.rbac import Role
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_role import UserRole
-from app.schemas.auth import LoginRequest, LoginStep1Response, RegisterRequest
+from app.schemas.auth import LoginRequest, LoginStep1Response, MfaVerifyRequest, RegisterRequest, TokenResponse
 from app.services.vault_client import get_vault_client
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -116,3 +116,27 @@ async def mfa_setup(payload: dict):
     get_vault_client().set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
     otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(name=claims["sub"], issuer_name="LORDAM CyberShield")
     return {"otpauth_url": otpauth_url}
+
+
+@router.post("/mfa/verify", response_model=TokenResponse)
+async def mfa_verify(payload: MfaVerifyRequest):
+    claims = decode_access_token(payload.mfa_challenge_token)
+    secret = get_vault_client().get_secret(claims["tenant_id"], f"mfa:{claims['sub']}")
+    if not secret or not pyotp.TOTP(secret).verify(payload.totp_code, valid_window=1):
+        raise HTTPException(status_code=401, detail="codigo mfa invalido")
+    async with AsyncSessionLocal() as session:
+        # Ver cabecalho deste arquivo: "SET LOCAL ... = :t" nao aceita bind
+        # parameters no Postgres; usamos set_config (mesmo fix das Tasks
+        # 22/23/24/27/29/30).
+        await session.execute(
+            text("SELECT set_config('app.current_tenant_id', :t, true)"),
+            {"t": claims["tenant_id"]},
+        )
+        role_row = (await session.execute(
+            select(Role.name).join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == claims["sub"])
+        )).first()
+    token = create_access_token({
+        "sub": claims["sub"], "tenant_id": claims["tenant_id"], "role": role_row[0] if role_row else None,
+    })
+    return TokenResponse(access_token=token)

@@ -16,6 +16,7 @@
 #    esse uuid e so depois construimos/inserimos o Tenant com esse id
 #    explicito.
 import uuid
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 import pytest_asyncio
@@ -115,6 +116,41 @@ def logged_in_step1():
         "email": email,
         "tenant_id": register_body["tenant_id"],
         "mfa_challenge_token": login_body["mfa_challenge_token"],
+    }
+
+
+@pytest.fixture
+def logged_in_with_mfa_secret():
+    # Fixture pedida pela Task 33 (linha 1830 do plano): alem de completar a
+    # etapa 1 do login (como `logged_in_step1`), chama /v1/auth/mfa/setup
+    # para obter um segredo TOTP real -- necessario para os testes de
+    # /v1/auth/mfa/verify gerarem um codigo valido com pyotp. Mesmo padrao
+    # de e-mail unico por chamada usado em `registered_user`/`logged_in_step1`.
+    client = TestClient(app)
+    email = f"mfaverify-{uuid.uuid4().hex[:10]}@example.com"
+    password = "Secret123!"
+    register_resp = client.post(
+        "/v1/auth/register",
+        json={"email": email, "password": password, "tenant_name": "MfaVerifyCo"},
+    )
+    assert register_resp.status_code == 201
+    register_body = register_resp.json()
+
+    login_resp = client.post("/v1/auth/login", json={"email": email, "password": password})
+    assert login_resp.status_code == 200
+    mfa_challenge_token = login_resp.json()["mfa_challenge_token"]
+
+    setup_resp = client.post("/v1/auth/mfa/setup", json={"mfa_challenge_token": mfa_challenge_token})
+    assert setup_resp.status_code == 200
+    otpauth_url = setup_resp.json()["otpauth_url"]
+    secret = parse_qs(urlparse(otpauth_url).query)["secret"][0]
+
+    return {
+        "id": register_body["id"],
+        "email": email,
+        "tenant_id": register_body["tenant_id"],
+        "mfa_challenge_token": mfa_challenge_token,
+        "secret": secret,
     }
 
 
