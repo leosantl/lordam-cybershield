@@ -11,6 +11,10 @@ vault_storage.enc
 # Cofre de segredos local (Task 31): qualquer *.enc e o diretorio onde ele
 # mora, independente do VAULT_STORAGE_PATH configurado em .env.
 *.enc
+# Certificados TLS de desenvolvimento do gateway (Task 40): gerados localmente
+# via infra/gateway/certs/README.md, nunca versionados.
+infra/gateway/certs/*.crt
+infra/gateway/certs/*.key
 /backend/data/
 .DS_Store
 dist/

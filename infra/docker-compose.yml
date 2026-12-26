@@ -15,5 +15,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  gateway:
+    image: traefik:v3.1
+    volumes:
+      - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./gateway/certs:/certs:ro
+    ports:
+      - "8443:8443"
 volumes:
   lordam_db_data:
