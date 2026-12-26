@@ -4,6 +4,7 @@ from app.logging_config import configure_logging
 from app.database import check_db_connection
 from app.middleware.tenant_context import TenantContextMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.request_id import RequestIdMiddleware
 from app.api.v1.auth import router as auth_router
 from app.api.v1.tenants import router as tenants_router
 from app.api.v1.audit import router as audit_router
@@ -23,6 +24,16 @@ app = FastAPI(title="LORDAM CyberShield Enterprise API", version="1.0.0-fase1")
 # quando aplicavel" -- Task 41).
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(TenantContextMiddleware)
+# RequestIdMiddleware e registrado por ultimo de proposito: pela mesma regra
+# de ordem usada acima (o ultimo registrado via add_middleware roda primeiro
+# no caminho de entrada), isso o torna o middleware MAIS EXTERNO. Assim seu
+# dispatch roda antes de TenantContextMiddleware e RateLimitMiddleware na
+# entrada (gerando/propagando o request_id cedo) e so termina (seta o header
+# X-Request-Id e grava o log de acesso) depois que toda a cadeia interna --
+# incluindo rejeicoes de rate limit ou de tenant -- ja retornou. Isso garante
+# correlation id e log estruturado para TODAS as requisicoes, mesmo as
+# bloqueadas por esses middlewares.
+app.add_middleware(RequestIdMiddleware)
 app.include_router(auth_router)
 app.include_router(tenants_router)
 app.include_router(audit_router)
