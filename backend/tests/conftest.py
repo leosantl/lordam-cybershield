@@ -1,0 +1,76 @@
+# backend/tests/conftest.py
+#
+# Fixtures de dois tenants, compartilhadas por toda a suite (Task 24).
+#
+# Duas diferencas em relacao ao codigo literal do plano (ambas ja aplicadas
+# nas Tasks 22/23, repetidas aqui pelo mesmo motivo):
+#
+# 1. "SET LOCAL app.current_tenant_id = :t" com bind parameter nao e
+#    sintaxe valida no Postgres. Usamos `SELECT set_config(...)`, que e
+#    equivalente a SET LOCAL (dura so a transacao atual) mas aceita bind
+#    parameters normalmente.
+# 2. Com FORCE ROW LEVEL SECURITY em `tenants` (Task 23), inserir uma linha
+#    exige que app.current_tenant_id ja seja igual ao id da propria linha
+#    ANTES do insert (WITH CHECK). Como `Tenant.id` e um default gerado em
+#    Python (uuid4), geramos o uuid no cliente, chamamos `set_config` com
+#    esse uuid e so depois construimos/inserimos o Tenant com esse id
+#    explicito.
+import uuid
+
+import pytest_asyncio
+from sqlalchemy import text
+
+from app.core.security import hash_password
+from app.database import AsyncSessionLocal
+from app.models.tenant import Tenant
+from app.models.user import User
+
+
+@pytest_asyncio.fixture
+async def tenant_a():
+    tid = uuid.uuid4()
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        t = Tenant(id=tid, name="Tenant A", slug=f"tenant-a-{tid}")
+        session.add(t)
+        await session.commit()
+        # Nao chamar session.refresh(t): o SELECT de refresh roda numa nova
+        # transacao, em que app.current_tenant_id (SET LOCAL/set_config, valido
+        # so na transacao do commit acima) ja nao esta mais configurado -- RLS
+        # bloquearia a leitura. Os atributos (id, name, slug, is_active) ja
+        # estao disponiveis na instancia apos o flush do commit.
+        return t
+
+
+@pytest_asyncio.fixture
+async def tenant_b():
+    tid = uuid.uuid4()
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        t = Tenant(id=tid, name="Tenant B", slug=f"tenant-b-{tid}")
+        session.add(t)
+        await session.commit()
+        # Ver comentario equivalente em tenant_a sobre nao chamar refresh().
+        return t
+
+
+@pytest_asyncio.fixture
+async def tenant_a_user(tenant_a):
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_a.id)})
+        u = User(tenant_id=tenant_a.id, email="admin@a.com", password_hash=hash_password("Secret123!"))
+        session.add(u)
+        await session.commit()
+        # Ver comentario em tenant_a sobre nao chamar refresh() apos commit.
+        return u
+
+
+@pytest_asyncio.fixture
+async def tenant_b_user(tenant_b):
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_b.id)})
+        u = User(tenant_id=tenant_b.id, email="admin@b.com", password_hash=hash_password("Secret123!"))
+        session.add(u)
+        await session.commit()
+        # Ver comentario em tenant_a sobre nao chamar refresh() apos commit.
+        return u

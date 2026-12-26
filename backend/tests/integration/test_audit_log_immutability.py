@@ -1,23 +1,7 @@
-import uuid
-
 import pytest
-import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from app.database import AsyncSessionLocal
-from app.models.tenant import Tenant
-
-
-@pytest_asyncio.fixture
-async def tenant_a():
-    tid = uuid.uuid4()
-    async with AsyncSessionLocal() as session:
-        # RLS (Task 23) exige app.current_tenant_id == id antes do insert em `tenants`.
-        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
-        t = Tenant(id=tid, name="Tenant A", slug=f"tenant-a-audit-log-test-{tid}")
-        session.add(t)
-        await session.commit()
-        yield t
 
 
 @pytest.mark.asyncio
