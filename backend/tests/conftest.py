@@ -169,21 +169,21 @@ async def tenant_b_user(tenant_b):
 
 
 async def _build_authenticated_client(tenant, role_name: str, email_prefix: str) -> TestClient:
-    # Helper local (Task 36) para as fixtures `client_tenant_a` e
-    # `client_tenant_a_as_cliente` abaixo. O plano (linha 2005) cita essas
-    # fixtures como "consolidadas na Task 42", mas essa consolidacao na
-    # verdade so acontece na Task 43 (ainda nao implementada) -- mesmo
-    # padrao de forward-reference ja visto nas Tasks 22-24. Construimos
-    # aqui versoes locais minimas; a Task 43 deve substituir/deduplicar.
+    # Helper compartilhado (introduzido na Task 36, consolidado na Task 43)
+    # por trás de `client_tenant_a`, `client_tenant_a_as_cliente`,
+    # `client_tenant_b` e `client_tenant_a_token` abaixo: autentica um
+    # usuario com o `role_name` dado DENTRO de um tenant ja existente e
+    # devolve um TestClient com o header Authorization ja configurado.
     #
     # Diferente de `registered_user`/`logged_in_step1` (que usam
     # POST /v1/auth/register, sempre criando um tenant NOVO), aqui
     # precisamos autenticar um usuario DENTRO de um tenant ja existente
-    # (o `tenant_a` da fixture acima) -- por isso o usuario e o seu papel
-    # (UserRole) sao inseridos diretamente via SQLAlchemy, igual ao padrao
-    # ja usado por `tenant_a_user`/`tenant_b_user`. A partir dai o fluxo de
-    # login e identico ao das outras fixtures (step1 -> mfa/setup ->
-    # mfa/verify) para obter um access_token final com o papel certo.
+    # (passado pelo chamador, ex.: a fixture `tenant_a`) -- por isso o
+    # usuario e o seu papel (UserRole) sao inseridos diretamente via
+    # SQLAlchemy, igual ao padrao ja usado por `tenant_a_user`/`tenant_b_user`.
+    # A partir dai o fluxo de login e identico ao das outras fixtures
+    # (step1 -> mfa/setup -> mfa/verify) para obter um access_token final
+    # com o papel certo.
     password = "Secret123!"
     email = f"{email_prefix}-{uuid.uuid4().hex[:10]}@example.com"
     async with AsyncSessionLocal() as session:
@@ -217,33 +217,35 @@ async def _build_authenticated_client(tenant, role_name: str, email_prefix: str)
 
 @pytest_asyncio.fixture
 async def client_tenant_a(tenant_a):
+    # TestClient autenticado como administrador de `tenant_a`, com o header
+    # Authorization ja configurado (via `_build_authenticated_client`).
     return await _build_authenticated_client(tenant_a, "administrador", "admin-a")
 
 
 @pytest_asyncio.fixture
 async def client_tenant_a_as_cliente(tenant_a):
+    # Igual a `client_tenant_a`, mas autenticado com o papel "cliente" em vez
+    # de "administrador" -- usado pelos testes que verificam que esse papel
+    # nao tem acesso a operacoes restritas a administradores.
     return await _build_authenticated_client(tenant_a, "cliente", "cliente-a")
 
 
 @pytest_asyncio.fixture
 async def client_tenant_b(tenant_b):
-    # Fixture pedida pela Task 38 (linha 2125 do plano): mesmo padrao de
-    # `client_tenant_a` acima, mas autenticando dentro de `tenant_b` -- usa
-    # o mesmo helper `_build_authenticated_client` (Task 36), que ja aceita
-    # qualquer tenant.
+    # Mesmo padrao de `client_tenant_a` acima, mas autenticado dentro de
+    # `tenant_b` -- usado pelos testes de isolamento multi-tenant que
+    # precisam de dois clientes autenticados em tenants diferentes.
     return await _build_authenticated_client(tenant_b, "administrador", "admin-b")
 
 
 @pytest_asyncio.fixture
 async def client_tenant_a_token(tenant_a):
-    # Fixture pedida pelo teste literal da Task 41 (linha 2306 do plano):
-    # ao contrario de `client_tenant_a` (Task 36), que devolve um TestClient
-    # ja configurado com o header Authorization, aqui o teste quer so a
-    # string do access_token. O plano cita essa fixture como parte da
-    # consolidacao da Task 43 (ainda nao implementada) -- mesmo padrao de
-    # forward-reference das Tasks 22-24/36/38. Reaproveita o helper
-    # `_build_authenticated_client` (Task 36) por completo, extraindo o
-    # token do header Authorization default do client resultante em vez de
-    # duplicar o fluxo register/login/mfa.
+    # Ao contrario de `client_tenant_a` acima, que devolve um TestClient ja
+    # configurado com o header Authorization, aqui o teste quer apenas a
+    # string do access_token (ex.: para montar o header manualmente em
+    # requests feitos fora do TestClient default). Reaproveita o helper
+    # `_build_authenticated_client` por completo, extraindo o token do
+    # header Authorization do client resultante em vez de duplicar o fluxo
+    # register/login/mfa.
     client = await _build_authenticated_client(tenant_a, "administrador", "token-a")
     return client.headers["Authorization"].removeprefix("Bearer ")
