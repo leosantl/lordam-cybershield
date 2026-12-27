@@ -3,7 +3,7 @@ from fastapi import HTTPException
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "administrador": {"tenants.manage", "users.manage", "audit.read", "apikeys.manage", "health.read", "health.write"},
     "analista": {"audit.read", "health.read", "health.write"},
-    "cliente": {"health.read"},
+    "cliente": set(),
 }
 
 def require_permission(code: str):

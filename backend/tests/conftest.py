@@ -231,6 +231,14 @@ async def client_tenant_a_as_cliente(tenant_a):
 
 
 @pytest_asyncio.fixture
+async def client_tenant_a_as_analista(tenant_a):
+    # Igual a `client_tenant_a_as_cliente`, mas autenticado com o papel
+    # "analista" -- usado pelos testes que verificam acesso a operacoes
+    # restritas a analista/administrador (ex.: GET /v1/health/status, Task 58).
+    return await _build_authenticated_client(tenant_a, "analista", "analista-a")
+
+
+@pytest_asyncio.fixture
 async def client_tenant_b(tenant_b):
     # Mesmo padrao de `client_tenant_a` acima, mas autenticado dentro de
     # `tenant_b` -- usado pelos testes de isolamento multi-tenant que
