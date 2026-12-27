@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { loginStep1 } from "@/lib/api";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +15,11 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await loginStep1(email, password);
+      const result = await loginStep1(email, password);
+      // O mfa_challenge_token vai em sessionStorage (nunca na URL/historico
+      // do navegador) para a proxima etapa ler em /login/mfa.
+      sessionStorage.setItem("mfa_challenge_token", result.mfa_challenge_token);
+      router.push("/login/mfa");
     } catch {
       setError("Credenciais inválidas. Verifique o email e a senha e tente novamente.");
     } finally {
@@ -67,7 +73,7 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-danger-600">
             {error}
           </p>
         )}

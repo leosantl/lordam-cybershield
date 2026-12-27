@@ -36,6 +36,16 @@ const config: Config = {
           600: "#1d4ed8",
           700: "#1e40af",
         },
+        // Restrained error/danger scale, same structure as `accent`, used
+        // for validation and request-failure states (e.g. login/MFA errors).
+        danger: {
+          50: "#fef2f2",
+          100: "#fee2e2",
+          400: "#f87171",
+          500: "#ef4444",
+          600: "#dc2626",
+          700: "#b91c1c",
+        },
       },
       fontFamily: {
         sans: [
