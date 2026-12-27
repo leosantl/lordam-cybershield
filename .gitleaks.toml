@@ -1,0 +1,4 @@
+# .gitleaks.toml
+title = "lordam-cybershield gitleaks config"
+[allowlist]
+paths = [".env.example"]
