@@ -16,3 +16,18 @@ async def register_heartbeat(db: AsyncSession, *, tenant_id: str, agent_name: st
     db.add(AgentVersion(tenant_id=tenant_id, agent_name=agent_name, version=version))
     await db.flush()
     return row
+
+
+def is_stale(last_heartbeat_at: datetime, threshold_minutes: int = 5) -> bool:
+    return (datetime.now(timezone.utc) - last_heartbeat_at).total_seconds() > threshold_minutes * 60
+
+
+async def detect_silence_and_alert(db, *, tenant_id: str, agent_name: str, last_heartbeat_at: datetime,
+                                    actor_user_id: str = "system") -> bool:
+    from app.core.audit import write_audit_event
+    if is_stale(last_heartbeat_at):
+        await write_audit_event(db, tenant_id=tenant_id, actor_user_id=actor_user_id,
+                                  action="agent.silence_detected", resource_type="service_health",
+                                  payload={"agent_name": agent_name})
+        return True
+    return False
