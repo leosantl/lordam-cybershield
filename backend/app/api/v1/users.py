@@ -14,6 +14,12 @@ from app.schemas.user import UserCreate, UserOut
 
 router = APIRouter(prefix="/v1/users", tags=["users"])
 
+@router.get("", response_model=list[UserOut])
+async def list_users(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    rows = (await db.execute(select(User))).scalars().all()  # RLS restringe ao tenant da sessao
+    return [UserOut(id=str(r.id), email=r.email, tenant_id=str(r.tenant_id)) for r in rows]
+
+
 @router.post("", response_model=UserOut, status_code=201)
 async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
     require_permission("users.manage")(user)
