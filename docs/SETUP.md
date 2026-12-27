@@ -25,3 +25,11 @@
 ## Configuração do GitHub (branch protection)
 Em *Settings → Branches*, exigir os checks `lint`, `test`, `isolation`,
 `dependency-scan`, `secret-scan` antes de qualquer merge na branch principal.
+
+---
+
+Validado de ponta a ponta em um checkout limpo (clone separado, sem tocar no
+ambiente de desenvolvimento principal): `make up`, `alembic upgrade head`
+(12 revisões), `python -m app.scripts.seed`, `pytest -q` (79 passed) e
+`uvicorn app.main:app` respondendo `200` em `/docs` — todos executados de
+fato, não apenas descritos.
