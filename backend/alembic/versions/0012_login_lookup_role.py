@@ -31,6 +31,13 @@
 #
 # Padrao idempotente (DO $$ IF NOT EXISTS ... END $$) igual ao da role
 # lordam_app na migracao 0001.
+#
+# Issue #1: a senha vem de POSTGRES_LOGIN_LOOKUP_PASSWORD (variavel de
+# ambiente), nunca mais hardcoded no codigo da migracao. O fallback
+# "change_me_in_env" e mantido para nao quebrar CI/dev que ainda nao
+# definem essa variavel (ver .github/workflows/ci.yml).
+import os
+
 from alembic import op
 
 revision = "0012"
@@ -38,11 +45,13 @@ down_revision = "0011"
 
 
 def upgrade():
-    op.execute("""
+    password = os.environ.get("POSTGRES_LOGIN_LOOKUP_PASSWORD", "change_me_in_env")
+    escaped_password = password.replace("'", "''")
+    op.execute(f"""
         DO $$
         BEGIN
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'lordam_login_lookup') THEN
-                CREATE ROLE lordam_login_lookup LOGIN PASSWORD 'change_me_in_env'
+                CREATE ROLE lordam_login_lookup LOGIN PASSWORD '{escaped_password}'
                     NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
             END IF;
         END $$;
