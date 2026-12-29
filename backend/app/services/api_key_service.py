@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security_events import record_security_event_best_effort
 from app.database import AsyncSessionApiKeyLookup
 from app.models.api_key import ApiKey
 
@@ -66,9 +67,17 @@ async def authenticate_api_key(db: AsyncSession, raw_key: str) -> ApiKey | None:
             )
         ).one_or_none()
 
-    if found is None or not found.is_active:
+    if found is None:
+        # Hash nao encontrado -- nenhum tenant conhecido, nada e gravado
+        # (ver "Premissas" do plano).
         return None
-    if found.expires_at is not None and found.expires_at <= datetime.now(timezone.utc):
+
+    is_expired = found.expires_at is not None and found.expires_at <= datetime.now(timezone.utc)
+    if not found.is_active or is_expired:
+        await record_security_event_best_effort(
+            tenant_id=str(found.tenant_id), event_type="auth.api_key_invalid",
+            detail={"api_key_id": str(found.id), "reason": "expired" if is_expired else "revoked_or_inactive"},
+        )
         return None
     # Instancia "transiente" (nunca adicionada a nenhuma Session, nunca
     # persistida) -- so carrega os campos que a chamadora
