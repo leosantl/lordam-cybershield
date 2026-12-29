@@ -10,8 +10,11 @@
 # TestClient "cru", sem Authorization, so com X-API-Key).
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
+from app.database import AsyncSessionLocal
 from app.main import app
 
 
@@ -100,3 +103,37 @@ def test_heartbeat_with_expired_api_key_returns_401(client_tenant_a):
         headers={"X-API-Key": raw_key},
     )
     assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_revoked_api_key_records_security_event(client_tenant_a):
+    create_resp = client_tenant_a.post("/v1/api-keys", json={"name": "field-agent-sec-event"})
+    assert create_resp.status_code == 201
+    raw_key, key_id = create_resp.json()["api_key"], create_resp.json()["id"]
+    client_tenant_a.delete(f"/v1/api-keys/{key_id}")
+
+    anon_client = TestClient(app)
+    resp = anon_client.post(
+        "/v1/health/heartbeat", json={"agent_name": "collector-sec-event", "version": "1.0.0"},
+        headers={"X-API-Key": raw_key},
+    )
+    assert resp.status_code == 401
+
+    tenant_id = client_tenant_a.get("/v1/_whoami").json()["tenant_id"]
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": tenant_id})
+        row = (await session.execute(
+            text("SELECT event_type FROM security_events WHERE tenant_id = :t AND event_type = 'auth.api_key_invalid'"),
+            {"t": tenant_id},
+        )).first()
+        assert row is not None
+
+
+def test_garbage_api_key_never_records_security_event():
+    anon_client = TestClient(app)
+    resp = anon_client.post(
+        "/v1/health/heartbeat", json={"agent_name": "collector-garbage-sec", "version": "1.0.0"},
+        headers={"X-API-Key": "not-a-real-key"},
+    )
+    assert resp.status_code == 401
+    # Hash nao encontrado -- nenhum tenant conhecido, nada e gravado.

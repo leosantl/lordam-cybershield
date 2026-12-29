@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     # (mesmo motivo de database_url_login_lookup acima). Ver
     # alembic/versions/0014_api_key_lookup_role.py e app/database.py.
     database_url_api_key_lookup: str = ""
+    opensearch_url: str = "http://localhost:9200"
+    opensearch_username: str = "admin"
+    opensearch_password: str = ""
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     jwt_access_token_minutes: int = 15

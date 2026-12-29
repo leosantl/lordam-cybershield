@@ -11,6 +11,8 @@ from app.api.v1.audit import router as audit_router
 from app.api.v1.users import router as users_router
 from app.api.v1.health import router as health_router
 from app.api.v1.api_keys import router as api_keys_router
+from app.api.v1.siem import router as siem_router
+from app.jobs.scheduler import start_scheduler
 
 configure_logging()
 
@@ -42,6 +44,11 @@ app.include_router(audit_router)
 app.include_router(users_router)
 app.include_router(health_router)
 app.include_router(api_keys_router)
+app.include_router(siem_router)
+
+@app.on_event("startup")
+async def _on_startup():
+    start_scheduler()
 
 @app.get("/v1/_whoami")
 async def whoami(request: Request):

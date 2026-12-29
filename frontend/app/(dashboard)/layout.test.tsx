@@ -10,3 +10,11 @@ test("shows admin menu item for administrador role", () => {
   render(<DashboardLayout role="administrador">{null}</DashboardLayout>);
   expect(screen.getByText(/gerenciar usuarios/i)).toBeInTheDocument();
 });
+
+test("shows SIEM link for analista role but not for cliente", () => {
+  const { rerender } = render(<DashboardLayout role="cliente">{null}</DashboardLayout>);
+  expect(screen.queryByText(/^siem$/i)).not.toBeInTheDocument();
+
+  rerender(<DashboardLayout role="analista">{null}</DashboardLayout>);
+  expect(screen.getByText(/^siem$/i)).toBeInTheDocument();
+});

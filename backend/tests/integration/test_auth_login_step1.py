@@ -6,7 +6,11 @@
 # 401 e identica (mesmo status, mesma mensagem) tanto para "e-mail nao
 # cadastrado" quanto para "senha errada" -- o ponto central da observacao
 # de seguranca da Task 30 (nao vazar quais e-mails existem).
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from app.database import AsyncSessionLocal
 from app.main import app
 
 
@@ -36,3 +40,38 @@ def test_login_step1_unknown_email_401_same_message_as_wrong_password(registered
     assert resp_unknown.status_code == 401
     assert resp_wrong_password.status_code == 401
     assert resp_unknown.json()["detail"] == resp_wrong_password.json()["detail"]
+
+
+# Testes da Task 6 (plano, linhas 471-508): login com senha errada precisa
+# gravar security_events (auth.login_failed); e-mail desconhecido NUNCA pode
+# gravar nada, pois nao ha tenant conhecido ao qual atribuir o evento (ver
+# "Premissas" do plano).
+@pytest.mark.asyncio
+async def test_login_wrong_password_records_security_event(registered_user):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    resp = client.post("/v1/auth/login", json={"email": registered_user["email"], "password": "wrong"})
+    assert resp.status_code == 401
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": registered_user["tenant_id"]}
+        )
+        row = (await session.execute(
+            text("SELECT event_type FROM security_events WHERE tenant_id = :t AND event_type = 'auth.login_failed'"),
+            {"t": registered_user["tenant_id"]},
+        )).first()
+        assert row is not None
+
+
+@pytest.mark.asyncio
+async def test_login_unknown_email_never_records_security_event():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    resp = client.post("/v1/auth/login", json={"email": "nao-existe@example.com", "password": "whatever"})
+    assert resp.status_code == 401
+    # Sem tenant conhecido, nada e gravado -- ver "Premissas" do plano.

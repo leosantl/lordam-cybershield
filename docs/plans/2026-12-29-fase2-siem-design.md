@@ -165,3 +165,85 @@ resposta → documento aparece em `siem-{tenant_id}` no OpenSearch em segundos.
 Quebra em tarefas via `/turbocharge:plan`, no mesmo padrão de execução TDD + revisão usado na
 Fase 1 (Reviewed mode para os pontos sensíveis: isolamento multi-tenant no OpenSearch, captura de
 telemetria de autenticação, retenção de dados).
+
+## Checklist final de rastreabilidade (Task 27, Milestone M9)
+
+Conferido após a conclusão das Tasks 1-26 de
+`docs/plans/2026-12-29-fase2-siem-implementacao.md`, item a item contra este design. Commits
+abaixo identificados por hash curto, na branch `feat/fase2-siem-m1-m2`.
+
+### Componentes → Task(s) que implementaram
+
+1. **Tabela Postgres `security_events`** (migration + model, RLS) → Task 2 (`fabf1c5`, "feat:
+   tabela security_events com rls deny-by-default").
+2. **Pontos de captura** (`write_security_event` e ponto único de gravação best-effort):
+   - Helper de escrita → Task 3 (`9608610`).
+   - Decodificação segura de claims de token expirado (pré-requisito do ponto de captura em
+     `tenant_context.py`) → Task 4 (`ea172f0`).
+   - Ponto único `record_security_event_best_effort` (Postgres + fire-and-forget no OpenSearch,
+     nunca propaga falha) → Task 5 (`d082e2e`).
+   - `auth.py`: login falho → Task 6 (`0d69db2`); MFA inválido → Task 7 (`5931f43`).
+   - `tenant_context.py`: token expirado/inválido → Task 8 (`92c2f26`).
+   - `api_key_service.py`/`health.py`: API key inválida/expirada/revogada → Task 9 (`7d1d88b`).
+3. **Serviço `opensearch_client.py`** (cliente + `index_event_async` por tenant) → Task 12
+   (`1a8ccbe`). Extensão para indexar também `audit_logs` (busca unificada) → Task 13 (`37dbb12`).
+4. **Serviço OpenSearch no ambiente** → dependência/settings → Task 1 (`d5570b7`);
+   `docker-compose.yml`/`Makefile` de dev → Task 11 (`d9d8fa0`); serviço equivalente nos jobs
+   `test` e `isolation` do CI → Task 23 (`02fe5d8`).
+5. **Rota `GET /v1/siem/events`** (filtros, paginação, `require_permission("audit.read")`, tenant
+   sempre da sessão) → schemas `SiemEventOut`/`SiemEventsResponse` Task 15 (`65b4dc3`); busca no
+   índice do tenant com filtros Task 16 (`27e73c9`); a rota em si Task 17 (`ffff225`); teste de
+   isolamento ponta a ponta via API Task 18 (`59856f6`).
+6. **Página `/siem` no frontend** → rota proxy que repassa a sessão httpOnly como bearer Task 24
+   (`f48a77c`); página com busca + filtro + tabela (sem gráficos/dashboards) Task 25 (`462aad6`);
+   link de navegação no dashboard Task 26 (`fbc56f4`).
+7. **Job de retenção** → apaga linhas vencidas de `security_events` no Postgres conforme
+   `retention_policies` Task 20 (`07a29be`); espelha a retenção no índice OpenSearch do tenant
+   Task 21 (`835da47`); agendamento diário via APScheduler Task 22 (`c59f538`).
+
+### Testes do design → Task(s) que os escreveram
+
+- **Isolamento** (nível de índice OpenSearch, não só filtro de aplicação) → Task 14 (`5ce6677`,
+  `backend/tests/isolation/test_opensearch_tenant_isolation.py`); isolamento ponta a ponta via
+  `/v1/siem/events` → Task 18 (`59856f6`, `backend/tests/isolation/test_siem_events_cross_tenant.py`).
+- **Captura real** (login falho, MFA inválido, token expirado, API key inválida geram linha em
+  `security_events`) → Tasks 6, 7, 8 e 9 (`0d69db2`, `5931f43`, `92c2f26`, `7d1d88b`), cada uma com
+  teste de integração cobrindo a gravação.
+- **Nunca vaza segredo** em `detail` (Postgres e payload indexado) → Task 10 (`d18a82a`,
+  `backend/tests/.../test_security_event_never_leaks_secret.py`).
+- **Resiliência** (OpenSearch fora do ar não derruba login/criação de usuário) → Task 19
+  (`ab5cc93`, `backend/tests/integration/test_opensearch_resilience.py`); reforçado pelo próprio
+  Task 5 (`d082e2e`, "nunca propaga falha").
+- **RBAC** (papel sem `audit.read` recebe 403 em `GET /v1/siem/events`) → Task 17 (`ffff225`,
+  `test_requires_audit_read_permission`). O mesmo commit também cobre o `503` claro quando o
+  OpenSearch está fora do ar (`test_returns_503_when_opensearch_unavailable`), conforme a seção
+  "Tratamento de erro" deste design.
+- **Retenção** (apaga linhas vencidas no Postgres e no OpenSearch conforme `retention_policies`)
+  → Task 20 (`07a29be`) e Task 21 (`835da47`).
+- **CI** (OpenSearch como serviço real nos jobs `test` e `isolation`, não mockado) → Task 23
+  (`02fe5d8`, `.github/workflows/ci.yml`).
+
+Todos os pontos das seções "Componentes" e "Testes" acima têm Task e commit correspondentes nas
+Tasks 1-26. Nenhum item ficou sem rastro.
+
+### YAGNI — confirmação de que nada foi implementado fora de escopo
+
+Revisão do código resultante das Tasks 1-26 confere que nenhum dos itens listados em
+"YAGNI — fora de escopo nesta fase, de propósito" foi construído:
+
+- **Regras de detecção/alerta**: `backend/app/api/v1/siem.py` só expõe busca/listagem; não há
+  motor de regra, correlação ou disparo de alerta em nenhum dos serviços novos.
+- **Fila de retry para indexação no OpenSearch**: `opensearch_client.py` indexa best-effort
+  (loga e segue, sem Redis/Kafka/fila de nenhum tipo).
+- **Rollover de índice por tempo/tenant**: o job de retenção (Tasks 20-21) apaga linhas/documentos
+  vencidos diretamente; não há política de rollover nem ISM de ciclo de vida por tamanho/tempo.
+- **Dashboards/gráficos/agregações**: `frontend/app/siem/page.tsx` (Task 25) é só formulário de
+  filtro + tabela paginada; nenhum gráfico, métrica agregada ou agregação de busca no OpenSearch.
+- **Auditoria de quem buscou o quê no SIEM**: `GET /v1/siem/events` (Task 17) não grava
+  `audit_logs` nem `security_events` sobre a própria consulta.
+- **Agentes de campo, ingestão externa, EDR, NDR, SOAR, IA, Active Defense, Cloud Security,
+  Compliance Center, Portal do Cliente, modelo comercial**: nenhum desses componentes aparece em
+  nenhum dos 26 commits da branch.
+
+Checklist completo: design da Fase 2 implementado integralmente pelas Tasks 1-26, sem excesso de
+escopo.

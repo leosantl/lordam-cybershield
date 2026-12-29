@@ -1,7 +1,7 @@
 .PHONY: up down migrate seed test test-isolation
 
 up:
-	docker compose -f infra/docker-compose.yml up -d db
+	docker compose -f infra/docker-compose.yml up -d db opensearch
 
 down:
 	docker compose -f infra/docker-compose.yml down
