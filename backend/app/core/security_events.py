@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.opensearch_client import fire_and_forget_index
+
 logger = logging.getLogger("lordam.security_events")
 
 
@@ -44,12 +46,7 @@ async def record_security_event_best_effort(*, tenant_id: str, event_type: str,
         logger.exception("falha ao gravar security_event (tenant=%s, event_type=%s)", tenant_id, event_type)
         return
 
-    try:
-        from app.services.opensearch_client import fire_and_forget_index
-        fire_and_forget_index(tenant_id, "security", {
-            "event_type": event_type, "ip_address": ip_address, "detail": detail,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        })
-    except ImportError:
-        # Removido assim que a Task 11 (opensearch_client.py) existir.
-        pass
+    fire_and_forget_index(tenant_id, "security", {
+        "event_type": event_type, "ip_address": ip_address, "detail": detail,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
