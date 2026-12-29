@@ -57,3 +57,36 @@ def fire_and_forget_index(tenant_id: str, source: str, event: dict) -> None:
     task = asyncio.create_task(index_event_async(tenant_id, source, event))
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+
+
+async def search_tenant_events(*, tenant_id: str, date_from=None, date_to=None,
+                                 event_type: str | None = None, q: str | None = None,
+                                 limit: int = 50, offset: int = 0) -> tuple[list[dict], int]:
+    def _do_search():
+        must: list[dict] = []
+        if date_from or date_to:
+            date_range: dict = {}
+            if date_from:
+                date_range["gte"] = date_from.isoformat()
+            if date_to:
+                date_range["lte"] = date_to.isoformat()
+            must.append({"range": {"created_at": date_range}})
+        if event_type:
+            must.append({"term": {"event_type": event_type}})
+        if q:
+            must.append({"query_string": {"query": q}})
+        body = {"query": {"bool": {"must": must}} if must else {"match_all": {}}}
+        return get_opensearch_client().search(
+            index=_tenant_index_name(tenant_id), body=body, size=limit, from_=offset,
+        )
+
+    try:
+        result = await asyncio.to_thread(_do_search)
+    except NotFoundError:
+        # Indice do tenant ainda nao existe -- nenhum evento foi indexado
+        # ainda para ele. Nao e erro, e lista vazia.
+        return [], 0
+    except OpenSearchException as exc:
+        raise OpenSearchUnavailableError(str(exc)) from exc
+
+    return result["hits"]["hits"], result["hits"]["total"]["value"]
