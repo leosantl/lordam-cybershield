@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     # etapa 1 do login, antes do tenant_id ser conhecido. Ver
     # alembic/versions/0012_login_lookup_role.py e app/database.py.
     database_url_login_lookup: str = ""
+    # Role minima e dedicada (lordam_api_key_lookup, issue #4): usada SOMENTE
+    # para localizar uma ApiKey pelo hash antes do tenant_id ser conhecido
+    # (mesmo motivo de database_url_login_lookup acima). Ver
+    # alembic/versions/0014_api_key_lookup_role.py e app/database.py.
+    database_url_api_key_lookup: str = ""
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     jwt_access_token_minutes: int = 15

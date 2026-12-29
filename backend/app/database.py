@@ -31,6 +31,22 @@ engine_login_lookup = create_async_engine(
     get_settings().database_url_login_lookup, poolclass=NullPool
 )
 
+# Conexao com a role minima e dedicada `lordam_api_key_lookup` (issue #4,
+# ver alembic/versions/0014_api_key_lookup_role.py). Mesmo motivo de
+# engine_login_lookup acima: `authenticate_api_key`
+# (app/services/api_key_service.py) precisa localizar a ApiKey pelo hash
+# ANTES de saber o tenant_id da chamada, e `api_keys` tem FORCE ROW LEVEL
+# SECURITY -- uma sessao comum (sem app.current_tenant_id setado) nao
+# enxergaria nenhuma linha, de nenhum tenant. lordam_api_key_lookup tem
+# BYPASSRLS mas so GRANT SELECT nas colunas estritamente necessarias
+# (id, tenant_id, name, key_hash, is_active, expires_at) -- nada mais.
+engine_api_key_lookup = create_async_engine(
+    get_settings().database_url_api_key_lookup, poolclass=NullPool
+)
+AsyncSessionApiKeyLookup = async_sessionmaker(
+    engine_api_key_lookup, expire_on_commit=False, class_=AsyncSession
+)
+
 
 async def check_db_connection() -> None:
     async with engine_app.connect() as conn:

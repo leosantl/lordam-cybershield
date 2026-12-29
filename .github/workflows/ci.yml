@@ -34,6 +34,11 @@ jobs:
       # DATABASE_URL_APP, mas isso predata esse fix de seguranca; sem esta
       # variavel os testes de login (etapa 1) falham em CI.
       DATABASE_URL_LOGIN_LOOKUP: postgresql+asyncpg://lordam_login_lookup:change_me_in_env@localhost:5432/lordam
+      # Role minima e dedicada lordam_api_key_lookup (issue #4, ver
+      # backend/alembic/versions/0014_api_key_lookup_role.py e
+      # backend/app/config.py::database_url_api_key_lookup) -- mesmo motivo
+      # de DATABASE_URL_LOGIN_LOOKUP acima.
+      DATABASE_URL_API_KEY_LOOKUP: postgresql+asyncpg://lordam_api_key_lookup:change_me_in_env@localhost:5432/lordam
       JWT_SECRET: ci_secret
       # Caminho gravavel para o storage do vault em CI (ver
       # backend/app/config.py::vault_storage_path).
@@ -94,6 +99,10 @@ jobs:
       # ValidationError (vault_master_key) e depois ArgumentError (URL vazia
       # de DATABASE_URL_LOGIN_LOOKUP); com ambas, passa.
       DATABASE_URL_LOGIN_LOOKUP: postgresql+asyncpg://lordam_login_lookup:change_me_in_env@localhost:5432/lordam
+      # Mesmo motivo de DATABASE_URL_API_KEY_LOOKUP no job `test` acima
+      # (issue #4) -- tests/conftest.py e compartilhado por toda a suite,
+      # incluindo tests/isolation.
+      DATABASE_URL_API_KEY_LOOKUP: postgresql+asyncpg://lordam_api_key_lookup:change_me_in_env@localhost:5432/lordam
       JWT_SECRET: ci_secret
     steps:
       - uses: actions/checkout@v4
