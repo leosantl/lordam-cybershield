@@ -14,7 +14,21 @@ EXEMPT_PATHS = {"/healthz", "/readyz", "/docs", "/openapi.json",
                 # endpoint decodifica e valida esse challenge token
                 # (decode_access_token), entao a rota continua protegida;
                 # so nao pelo Bearer header que este middleware exige.
-                "/v1/auth/mfa/setup"}
+                "/v1/auth/mfa/setup",
+                # Adicionado na issue #4: agentes de campo (field agents) sao o
+                # chamador real pretendido de /v1/health/heartbeat, e nao devem
+                # precisar de uma sessao humana logada (JWT) so para enviar um
+                # heartbeat -- eles autenticam com uma ApiKey (header
+                # "X-API-Key") em vez disso. O proprio endpoint (app/api/v1/
+                # health.py::heartbeat) faz sua propria autenticacao dupla:
+                # ou X-API-Key (via authenticate_api_key), ou um
+                # "Authorization: Bearer" de sessao normal (decodificado do
+                # mesmo jeito que este middleware faria, via
+                # decode_access_token) -- preservando as chamadas manuais/
+                # administrativas existentes via JWT sem nenhuma mudanca de
+                # comportamento. Exatamente o mesmo precedente de
+                # /v1/auth/mfa/setup acima.
+                "/v1/health/heartbeat"}
 
 class TenantContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
