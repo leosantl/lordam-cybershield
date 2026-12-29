@@ -1,5 +1,9 @@
 import pyotp
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from app.database import AsyncSessionLocal
 from app.main import app
 
 
@@ -44,3 +48,24 @@ def test_mfa_setup_rejects_garbage_challenge_token_with_401():
         "mfa_challenge_token": "token-invalido-ou-expirado",
     })
     assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_mfa_verify_wrong_code_records_security_event(logged_in_with_mfa_secret):
+    client = TestClient(app)
+    resp = client.post("/v1/auth/mfa/verify", json={
+        "mfa_challenge_token": logged_in_with_mfa_secret["mfa_challenge_token"],
+        "totp_code": "000000",
+    })
+    assert resp.status_code == 401
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("SELECT set_config('app.current_tenant_id', :t, true)"),
+            {"t": logged_in_with_mfa_secret["tenant_id"]},
+        )
+        row = (await session.execute(
+            text("SELECT event_type FROM security_events WHERE tenant_id = :t AND event_type = 'auth.mfa_failed'"),
+            {"t": logged_in_with_mfa_secret["tenant_id"]},
+        )).first()
+        assert row is not None
