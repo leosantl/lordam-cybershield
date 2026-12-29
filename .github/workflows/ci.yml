@@ -24,9 +24,22 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U lordam_owner -d lordam"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      opensearch:
+        image: opensearchproject/opensearch:2.17.1
+        env:
+          discovery.type: single-node
+          plugins.security.ssl.http.enabled: "false"
+          OPENSEARCH_INITIAL_ADMIN_PASSWORD: CiPassword123!
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -s -u admin:CiPassword123! http://localhost:9200/_cluster/health | grep -q '\"status\"'"
+          --health-interval 10s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL_OWNER: postgresql+asyncpg://lordam_owner:ci_password@localhost:5432/lordam
       DATABASE_URL_APP: postgresql+asyncpg://lordam_app:change_me_in_env@localhost:5432/lordam
+      OPENSEARCH_URL: http://localhost:9200
+      OPENSEARCH_USERNAME: admin
+      OPENSEARCH_PASSWORD: CiPassword123!
       # Role minima e dedicada lordam_login_lookup (Task 30, ver
       # backend/alembic/versions/0012_login_lookup_role.py e
       # backend/app/config.py::database_url_login_lookup) -- o plano original
@@ -83,9 +96,22 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U lordam_owner -d lordam" --health-interval 5s --health-retries 10
+      opensearch:
+        image: opensearchproject/opensearch:2.17.1
+        env:
+          discovery.type: single-node
+          plugins.security.ssl.http.enabled: "false"
+          OPENSEARCH_INITIAL_ADMIN_PASSWORD: CiPassword123!
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -s -u admin:CiPassword123! http://localhost:9200/_cluster/health | grep -q '\"status\"'"
+          --health-interval 10s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL_OWNER: postgresql+asyncpg://lordam_owner:ci_password@localhost:5432/lordam
       DATABASE_URL_APP: postgresql+asyncpg://lordam_app:change_me_in_env@localhost:5432/lordam
+      OPENSEARCH_URL: http://localhost:9200
+      OPENSEARCH_USERNAME: admin
+      OPENSEARCH_PASSWORD: CiPassword123!
       # Mesmos dois gaps ja documentados no job `test` acima (linhas 30-40):
       # o literal do plano desta task (Task 52, linhas 2760-2764) so previa
       # DATABASE_URL_OWNER/DATABASE_URL_APP, mas tests/conftest.py (compartilhado
