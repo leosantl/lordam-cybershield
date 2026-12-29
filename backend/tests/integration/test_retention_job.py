@@ -1,4 +1,5 @@
 import uuid
+import uuid as uuid_mod
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -7,6 +8,7 @@ from sqlalchemy import text
 from app.database import AsyncSessionLocal
 from app.jobs.retention_job import run_retention_for_tenant
 from app.models.tenant import Tenant
+from app.services.opensearch_client import get_opensearch_client, index_event_sync, _tenant_index_name, delete_events_older_than
 
 
 @pytest.mark.asyncio
@@ -59,3 +61,19 @@ async def test_retention_never_touches_audit_logs():
             session, tenant_id=str(uuid.uuid4()), resource_type="audit_logs", retention_days=30,
         )
         assert deleted == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_events_older_than_removes_only_old_documents():
+    tenant_id = f"retention-os-{uuid_mod.uuid4()}"
+    client = get_opensearch_client()
+    index_event_sync(tenant_id, "security", {"event_type": "auth.login_failed", "created_at": "2020-01-01T00:00:00Z"})
+    index_event_sync(tenant_id, "security", {"event_type": "auth.login_failed", "created_at": datetime.now(timezone.utc).isoformat()})
+    client.indices.refresh(index=_tenant_index_name(tenant_id))
+
+    cutoff = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    await delete_events_older_than(tenant_id, cutoff)
+    client.indices.refresh(index=_tenant_index_name(tenant_id))
+
+    result = client.search(index=_tenant_index_name(tenant_id), body={"query": {"match_all": {}}})
+    assert result["hits"]["total"]["value"] == 1

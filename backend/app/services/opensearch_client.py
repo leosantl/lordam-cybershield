@@ -1,6 +1,7 @@
 # backend/app/services/opensearch_client.py
 import asyncio
 import logging
+from datetime import datetime
 from functools import lru_cache
 
 from opensearchpy import OpenSearch
@@ -90,3 +91,22 @@ async def search_tenant_events(*, tenant_id: str, date_from=None, date_to=None,
         raise OpenSearchUnavailableError(str(exc)) from exc
 
     return result["hits"]["hits"], result["hits"]["total"]["value"]
+
+
+async def delete_events_older_than(tenant_id: str, cutoff: datetime) -> None:
+    def _do_delete():
+        get_opensearch_client().delete_by_query(
+            index=_tenant_index_name(tenant_id),
+            body={"query": {"range": {"created_at": {"lt": cutoff.isoformat()}}}},
+        )
+
+    try:
+        await asyncio.to_thread(_do_delete)
+    except NotFoundError:
+        # Indice do tenant ainda nao existe -- nada a apagar.
+        pass
+    except OpenSearchException:
+        # Mesma regra de resiliencia best-effort do restante deste modulo:
+        # o Postgres (ja limpo pela Task 20) e a fonte da verdade; o indice
+        # so fica temporariamente desatualizado ate o OpenSearch voltar.
+        logger.exception("falha ao aplicar retencao no opensearch (tenant=%s)", tenant_id)
