@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     # (mesmo motivo de database_url_login_lookup acima). Ver
     # alembic/versions/0014_api_key_lookup_role.py e app/database.py.
     database_url_api_key_lookup: str = ""
+    # Role minima e dedicada (lordam_retention_lookup, fix pos-Fase-2):
+    # usada SOMENTE pelo job de retencao para descobrir quais politicas de
+    # retencao existem antes de app.current_tenant_id ser conhecido (mesmo
+    # motivo de database_url_login_lookup/database_url_api_key_lookup
+    # acima). Ver alembic/versions/0016_retention_lookup_role.py e
+    # app/database.py.
+    database_url_retention_lookup: str = ""
     opensearch_url: str = "http://localhost:9200"
     opensearch_username: str = "admin"
     opensearch_password: str = ""

@@ -6,9 +6,49 @@ import pytest
 from sqlalchemy import text
 
 from app.database import AsyncSessionLocal
-from app.jobs.retention_job import run_retention_for_tenant
+from app.jobs.retention_job import run_retention_for_tenant, run_retention_for_all_tenants
+from app.models.retention import RetentionPolicy
 from app.models.tenant import Tenant
 from app.services.opensearch_client import get_opensearch_client, index_event_sync, _tenant_index_name, delete_events_older_than
+
+
+@pytest.mark.asyncio
+async def test_run_retention_for_all_tenants_actually_deletes_expired_rows():
+    # Bug pre-existente encontrado ao planejar a Fase 3: esta funcao fazia
+    # `select(RetentionPolicy)` na sessao comum da aplicacao (role
+    # lordam_app, sem BYPASSRLS) ANTES de app.current_tenant_id estar
+    # setado. Como retention_policies tem FORCE ROW LEVEL SECURITY (0011),
+    # essa consulta sempre retornava 0 linhas -- o job de retencao nunca
+    # encontrava nenhuma politica e nunca apagava nada, silenciosamente,
+    # desde o merge da Fase 2. Este e o teste ponta-a-ponta que faltava
+    # (so run_retention_for_tenant, por-tenant, tinha cobertura direta).
+    tid = uuid.uuid4()
+    old = datetime.now(timezone.utc) - timedelta(days=100)
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        session.add(Tenant(id=tid, name="RetentionAll", slug=f"retention-all-{tid}"))
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        session.add(RetentionPolicy(tenant_id=tid, resource_type="security_events", retention_days=30))
+        await session.execute(text(
+            "INSERT INTO security_events (id, tenant_id, event_type, created_at) "
+            "VALUES (gen_random_uuid(), :t, 'auth.login_failed', :created_at)"
+        ), {"t": str(tid), "created_at": old})
+        await session.commit()
+
+    # Sessao nova, SEM nenhum app.current_tenant_id setado -- exatamente
+    # como o scheduler chama esta funcao de verdade (_run_retention_job,
+    # app/jobs/scheduler.py): a funcao precisa descobrir sozinha quais
+    # tenants/politicas existem.
+    async with AsyncSessionLocal() as session:
+        total_deleted = await run_retention_for_all_tenants(session)
+        assert total_deleted == 1
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        rows = (await session.execute(text("SELECT created_at FROM security_events WHERE tenant_id = :t"), {"t": str(tid)})).all()
+        assert len(rows) == 0
 
 
 @pytest.mark.asyncio
