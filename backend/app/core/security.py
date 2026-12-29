@@ -21,3 +21,13 @@ def create_access_token(claims: dict, expires_minutes: int | None = None) -> str
 def decode_access_token(token: str) -> dict:
     settings = get_settings()
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+
+def decode_access_token_allow_expired(token: str) -> dict:
+    # Usado SOMENTE para extrair claims de um token cuja ASSINATURA e valida
+    # mas que falhou por estar expirado -- o PyJWT verifica a assinatura
+    # ANTES de checar "exp" (ExpiredSignatureError so e levantado depois da
+    # assinatura ja ter sido validada), entao as claims aqui sao confiaveis
+    # mesmo com verify_exp=False. Nunca usar para um token com assinatura
+    # invalida (essa chamada ainda levanta nesse caso).
+    settings = get_settings()
+    return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm], options={"verify_exp": False})

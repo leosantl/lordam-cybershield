@@ -17,3 +17,22 @@ def test_jwt_rejects_tampered_token():
     tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
     with pytest.raises(Exception):
         decode_access_token(tampered)
+
+import time
+
+
+def test_decode_allow_expired_reads_claims_of_expired_but_validly_signed_token():
+    from app.core.security import decode_access_token_allow_expired
+
+    token = create_access_token({"sub": "u1", "tenant_id": "t1"}, expires_minutes=-1)
+    claims = decode_access_token_allow_expired(token)
+    assert claims["tenant_id"] == "t1"
+
+
+def test_decode_allow_expired_still_rejects_bad_signature():
+    from app.core.security import decode_access_token_allow_expired
+
+    token = create_access_token({"sub": "u1", "tenant_id": "t1"})
+    tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
+    with pytest.raises(Exception):
+        decode_access_token_allow_expired(tampered)
