@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.opensearch_client import fire_and_forget_index
+
 async def write_audit_event(session: AsyncSession, *, tenant_id: str, actor_user_id: str, action: str,
                              resource_type: str | None = None, resource_id: str | None = None,
                              payload: dict | None = None) -> None:
@@ -27,4 +29,10 @@ async def write_audit_event(session: AsyncSession, *, tenant_id: str, actor_user
         "resource_type": resource_type, "resource_id": resource_id,
         "payload": json.dumps(payload) if payload is not None else None,
         "created_at": datetime.now(timezone.utc),
+    })
+    # Best-effort, disparado antes do commit da transacao da requisicao
+    # (que so acontece no fim de get_db) -- ver "Premissas" do plano.
+    fire_and_forget_index(tenant_id, "audit", {
+        "action": action, "resource_type": resource_type, "resource_id": resource_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
     })
