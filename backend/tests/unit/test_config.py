@@ -32,6 +32,15 @@ def test_settings_has_opensearch_defaults(monkeypatch):
     monkeypatch.setenv("JWT_SECRET", "s3cr3t")
     monkeypatch.setenv("VAULT_MASTER_KEY", "k")
     get_settings.cache_clear()
-    settings = get_settings()
-    assert settings.opensearch_url == "http://localhost:9200"
-    assert settings.opensearch_username == "admin"
+    try:
+        settings = get_settings()
+        assert settings.opensearch_url == "http://localhost:9200"
+        assert settings.opensearch_username == "admin"
+    finally:
+        # Mesmo motivo do finally em test_settings_reads_env acima: sem
+        # limpar o cache aqui, o Settings com VAULT_MASTER_KEY="k" (invalido)
+        # construido por este teste fica em cache para o resto do processo
+        # pytest. Rodando `pytest tests/unit tests/integration` (ordem usada
+        # pelo CI) isso derruba com ValueError (Fernet key invalida) todo
+        # teste/fixture subsequente que chama get_vault_client().
+        get_settings.cache_clear()
