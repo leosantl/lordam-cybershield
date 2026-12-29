@@ -26,3 +26,12 @@ def test_settings_reads_env(monkeypatch):
         # /v1/auth/mfa/setup (register/login/mfa fixtures em conftest.py),
         # nao um problema real de rate limit, vault ou login lookup.
         get_settings.cache_clear()
+
+def test_settings_has_opensearch_defaults(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL_APP", "postgresql+asyncpg://u:p@localhost/db")
+    monkeypatch.setenv("JWT_SECRET", "s3cr3t")
+    monkeypatch.setenv("VAULT_MASTER_KEY", "k")
+    get_settings.cache_clear()
+    settings = get_settings()
+    assert settings.opensearch_url == "http://localhost:9200"
+    assert settings.opensearch_username == "admin"
