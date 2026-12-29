@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.retention import RetentionPolicy
+from app.services.retention_lookup_service import list_retention_policies
 
 # audit_logs e append-only (Fase 1, triggers de bloqueio de UPDATE/DELETE) --
 # retencao de fato so se aplica a security_events nesta fase.
@@ -28,16 +28,20 @@ async def run_retention_for_tenant(session: AsyncSession, *, tenant_id: str, res
 
 
 async def run_retention_for_all_tenants(session: AsyncSession) -> int:
-    policies = (await session.execute(
-        select(RetentionPolicy).where(RetentionPolicy.resource_type.in_(_DELETABLE_TABLES))
-    )).scalars().all()
+    # Fix: a descoberta de politicas NAO pode usar `session` (role lordam_app,
+    # sem BYPASSRLS) -- retention_policies tem FORCE ROW LEVEL SECURITY e,
+    # neste ponto, app.current_tenant_id ainda nao e conhecido (e justamente
+    # o que esta consulta precisa descobrir). Ver
+    # app/services/retention_lookup_service.py e
+    # alembic/versions/0016_retention_lookup_role.py.
+    policies = await list_retention_policies(_DELETABLE_TABLES)
     total = 0
-    for policy in policies:
+    for tenant_id, resource_type, retention_days in policies:
         await session.execute(
-            text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(policy.tenant_id)}
+            text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": tenant_id}
         )
         total += await run_retention_for_tenant(
-            session, tenant_id=str(policy.tenant_id), resource_type=policy.resource_type,
-            retention_days=policy.retention_days,
+            session, tenant_id=tenant_id, resource_type=resource_type,
+            retention_days=retention_days,
         )
     return total

@@ -47,6 +47,27 @@ AsyncSessionApiKeyLookup = async_sessionmaker(
     engine_api_key_lookup, expire_on_commit=False, class_=AsyncSession
 )
 
+# Conexao com a role minima e dedicada `lordam_retention_lookup` (fix
+# pos-Fase-2, ver alembic/versions/0016_retention_lookup_role.py). Mesmo
+# motivo de engine_login_lookup/engine_api_key_lookup acima:
+# run_retention_for_all_tenants (app/jobs/retention_job.py) precisa
+# descobrir QUAIS politicas de retencao existem antes de saber qual
+# tenant_id setar em app.current_tenant_id -- e `retention_policies` tem
+# FORCE ROW LEVEL SECURITY (0011). Sem esta role, a sessao comum da
+# aplicacao (lordam_app, NOBYPASSRLS) nao enxerga NENHUMA linha de
+# retention_policies, de nenhum tenant, e o job nunca encontra nenhuma
+# politica -- bug real, pre-existente, encontrado ao planejar a Fase 3 (ver
+# tests/integration/test_retention_job.py::test_run_retention_for_all_tenants_actually_deletes_expired_rows).
+# lordam_retention_lookup tem BYPASSRLS mas so GRANT SELECT nas colunas
+# estritamente necessarias (tenant_id, resource_type, retention_days) --
+# nada mais.
+engine_retention_lookup = create_async_engine(
+    get_settings().database_url_retention_lookup, poolclass=NullPool
+)
+AsyncSessionRetentionLookup = async_sessionmaker(
+    engine_retention_lookup, expire_on_commit=False, class_=AsyncSession
+)
+
 
 async def check_db_connection() -> None:
     async with engine_app.connect() as conn:
