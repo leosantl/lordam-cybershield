@@ -24,10 +24,11 @@
 import uuid
 
 import pyotp
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select, text
 
 from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
+from app.core.security_events import record_security_event_best_effort
 from app.database import AsyncSessionLocal, engine_login_lookup
 from app.models.rbac import Role
 from app.models.tenant import Tenant
@@ -66,7 +67,7 @@ async def register(payload: RegisterRequest):
 
 
 @router.post("/login", response_model=LoginStep1Response)
-async def login(payload: LoginRequest):
+async def login(payload: LoginRequest, request: Request):
     # EXCECAO CONTROLADA DE SEGURANCA (Task 30, prevista na propria linha 1703
     # do plano): nesta etapa do login o tenant_id ainda nao e conhecido -- e
     # exatamente o que esta busca por e-mail precisa descobrir. Uma sessao
@@ -99,7 +100,19 @@ async def login(payload: LoginRequest):
     # Resposta 401 generica e identica tanto para e-mail inexistente quanto
     # para senha errada, para nao revelar quais e-mails estao cadastrados em
     # algum tenant (ver Observacao da Task 30 / cobertura na Task 67).
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user:
+        raise HTTPException(status_code=401, detail="credenciais invalidas")
+
+    if not verify_password(payload.password, user.password_hash):
+        # So gravamos security_event quando o tenant E conhecido (usuario
+        # encontrado) -- ver "Premissas" da Task 6 do plano. Um e-mail
+        # inexistente nao tem tenant para atribuir o evento, e gravar algo
+        # mesmo assim permitiria a um atacante inferir quais e-mails
+        # existem observando o efeito colateral.
+        await record_security_event_best_effort(
+            tenant_id=str(user.tenant_id), event_type="auth.login_failed",
+            ip_address=request.client.host if request.client else None,
+        )
         raise HTTPException(status_code=401, detail="credenciais invalidas")
 
     challenge = create_access_token(
