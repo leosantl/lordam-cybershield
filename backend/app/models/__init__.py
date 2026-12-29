@@ -7,3 +7,4 @@ from app.models.api_key import ApiKey  # noqa: F401
 from app.models.health import AgentVersion, ServiceHealth  # noqa: F401
 from app.models.retention import RetentionPolicy  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
+from app.models.security_event import SecurityEvent  # noqa: F401
