@@ -19,3 +19,4 @@ infra/gateway/certs/*.key
 .DS_Store
 dist/
 build/
+*.tsbuildinfo
