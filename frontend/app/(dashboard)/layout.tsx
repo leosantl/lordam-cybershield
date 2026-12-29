@@ -3,7 +3,12 @@ export default function DashboardLayout({
   role,
 }: {
   children: React.ReactNode;
-  role: string;
+  // Opcional: o App Router do Next.js não injeta props arbitrárias em
+  // layout.tsx (apenas children/params), então nenhum valor "role" chega
+  // aqui automaticamente hoje. Mantido opcional para satisfazer o
+  // contrato LayoutProps do Next 16 e, na ausência de valor, assume o
+  // papel menos privilegiado (oculta itens de administrador/analista).
+  role?: string;
 }) {
   return (
     <div className="flex min-h-screen bg-surface-subtle">
