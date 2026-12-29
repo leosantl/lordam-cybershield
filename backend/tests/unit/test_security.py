@@ -18,8 +18,6 @@ def test_jwt_rejects_tampered_token():
     with pytest.raises(Exception):
         decode_access_token(tampered)
 
-import time
-
 
 def test_decode_allow_expired_reads_claims_of_expired_but_validly_signed_token():
     from app.core.security import decode_access_token_allow_expired

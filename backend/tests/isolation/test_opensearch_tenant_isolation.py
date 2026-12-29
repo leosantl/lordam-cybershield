@@ -3,7 +3,6 @@
 # Roda contra uma instancia real de OpenSearch (`make up` ou o servico de CI
 # da Task 22) -- nao mockada, mesmo rigor dos testes de isolamento Postgres
 # da Fase 1.
-import time
 import uuid
 
 from app.services.opensearch_client import get_opensearch_client, index_event_sync, _tenant_index_name
