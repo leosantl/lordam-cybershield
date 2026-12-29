@@ -1,8 +1,10 @@
 # backend/app/middleware/tenant_context.py
+import jwt as pyjwt_module  # alias para nao colidir com o modulo `jwt` externo em outros arquivos
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, decode_access_token_allow_expired
+from app.core.security_events import record_security_event_best_effort
 
 EXEMPT_PATHS = {"/healthz", "/readyz", "/docs", "/openapi.json",
                 "/v1/auth/login", "/v1/auth/register", "/v1/auth/mfa/verify",
@@ -37,9 +39,23 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
         auth_header = request.headers.get("authorization", "")
         if not auth_header.startswith("Bearer "):
             return JSONResponse({"detail": "not authenticated"}, status_code=401)
+        raw_token = auth_header.removeprefix("Bearer ")
         try:
-            claims = decode_access_token(auth_header.removeprefix("Bearer "))
+            claims = decode_access_token(raw_token)
+        except pyjwt_module.ExpiredSignatureError:
+            # Assinatura valida (PyJWT so levanta ExpiredSignatureError
+            # DEPOIS de validar a assinatura) -- tenant_id e confiavel.
+            try:
+                expired_claims = decode_access_token_allow_expired(raw_token)
+                await record_security_event_best_effort(
+                    tenant_id=expired_claims["tenant_id"], event_type="auth.token_invalid",
+                )
+            except Exception:
+                pass
+            return JSONResponse({"detail": "invalid token"}, status_code=401)
         except Exception:
+            # Assinatura invalida/token corrompido: nenhum claim e confiavel,
+            # entao nao gravamos security_event (ver "Premissas" do plano).
             return JSONResponse({"detail": "invalid token"}, status_code=401)
         # Qualquer "X-Tenant-Id" ou campo de tenant enviado pelo cliente e ignorado:
         # o unico tenant valido e o que vem do claim assinado do JWT da sessao.
