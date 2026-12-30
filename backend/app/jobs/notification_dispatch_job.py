@@ -62,3 +62,16 @@ async def dispatch_pending_notifications_for_tenant(session: AsyncSession, *, te
         notification.last_attempt_at = now
         await session.flush()
     return sent
+
+
+async def run_notification_dispatch_for_all_tenants(session: AsyncSession) -> int:
+    processed = 0
+    for tenant_id in await list_active_tenant_ids():
+        try:
+            await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": tenant_id})
+            processed += await dispatch_pending_notifications_for_tenant(session, tenant_id=tenant_id)
+            await session.commit()
+        except Exception:
+            logger.exception("falha ao processar notificacoes para tenant %s", tenant_id)
+            await session.rollback()
+    return processed

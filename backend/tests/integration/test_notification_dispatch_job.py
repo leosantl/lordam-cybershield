@@ -142,3 +142,34 @@ async def test_dispatch_skips_notification_retried_too_recently(monkeypatch):
         await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         row = (await session.execute(select(Notification).where(Notification.id == notif_id))).scalar_one()
         assert row.retry_count == 1  # inalterado -- ainda dentro da janela de 5 minutos
+
+
+@pytest.mark.asyncio
+async def test_run_notification_dispatch_for_all_tenants_continues_after_one_tenant_fails(monkeypatch):
+    import app.jobs.notification_dispatch_job as mod
+
+    async with AsyncSessionLocal() as session:
+        tid_fail = await _create_tenant(session, "NotifAllFail")
+        tid_ok = await _create_tenant(session, "NotifAllOk")
+        alert_fail = await _create_alert(session, tid_fail)
+        alert_ok = await _create_alert(session, tid_ok)
+        notif_fail_id = await _create_notification(session, tid_fail, alert_fail)
+        notif_ok_id = await _create_notification(session, tid_ok, alert_ok)
+
+    monkeypatch.setattr(mod, "send_email", Mock())
+
+    original = mod.dispatch_pending_notifications_for_tenant
+
+    async def _boom(session, *, tenant_id):
+        if tenant_id == str(tid_fail):
+            raise RuntimeError("falha simulada")
+        return await original(session, tenant_id=tenant_id)
+
+    monkeypatch.setattr(mod, "dispatch_pending_notifications_for_tenant", _boom)
+
+    async with AsyncSessionLocal() as session:
+        await mod.run_notification_dispatch_for_all_tenants(session)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid_ok)})
+        row_ok = (await session.execute(select(Notification).where(Notification.id == notif_ok_id))).scalar_one()
+        assert row_ok.status == "enviado"
