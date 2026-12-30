@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models.alert import Alert
 from app.models.notification import Notification
 from app.schemas.dashboard import AlertCounts, DashboardSummaryOut, NotificationCounts
-from app.services.opensearch_client import search_tenant_events
+from app.services.opensearch_client import OpenSearchUnavailableError, search_tenant_events
 
 router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
 
@@ -32,11 +32,16 @@ async def get_summary(db: AsyncSession = Depends(get_db), user=Depends(get_curre
     )).all()
     notifications = NotificationCounts(**{status: count for status, count in notification_rows})
 
-    _, siem_event_count = await search_tenant_events(tenant_id=user["tenant_id"], date_from=desde, limit=0)
+    try:
+        _, siem_event_count = await search_tenant_events(tenant_id=user["tenant_id"], date_from=desde, limit=0)
+        siem_unavailable = False
+    except OpenSearchUnavailableError:
+        siem_event_count = None
+        siem_unavailable = True
 
     return DashboardSummaryOut(
         alerts=alerts,
         notifications=notifications,
         siem_event_count=siem_event_count,
-        siem_unavailable=False,
+        siem_unavailable=siem_unavailable,
     )

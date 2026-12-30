@@ -97,3 +97,23 @@ def test_siem_event_count_within_24h(client_tenant_a, tenant_a):
     body = resp.json()
     assert body["siem_event_count"] >= 1
     assert body["siem_unavailable"] is False
+
+
+@pytest.mark.asyncio
+async def test_siem_unavailable_degrades_gracefully_keeping_alerts_and_notifications(client_tenant_a, tenant_a, monkeypatch):
+    import app.api.v1.dashboard as mod
+    from app.services.opensearch_client import OpenSearchUnavailableError
+
+    await _insert_alert(tenant_a.id, status="aberto")
+
+    async def _boom(**kwargs):
+        raise OpenSearchUnavailableError("down")
+
+    monkeypatch.setattr(mod, "search_tenant_events", _boom)
+
+    resp = client_tenant_a.get("/v1/dashboard/summary")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["siem_event_count"] is None
+    assert body["siem_unavailable"] is True
+    assert body["alerts"] == {"aberto": 1, "reconhecido": 0, "resolvido": 0}
