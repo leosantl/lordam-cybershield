@@ -15,7 +15,9 @@ class IssuedCertificate:
     not_valid_after: datetime
 
 def issue_dev_certificate(common_name: str, valid_days: int = 90) -> IssuedCertificate:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # 3072 bits (nao 2048): achado do novo job de SAST (PR que o introduziu)
+    # -- 2048 e so "aceitavel para legado" nas recomendacoes atuais de RSA.
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     subject = issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
     not_before = datetime.now(timezone.utc)
     not_after = not_before + timedelta(days=valid_days)

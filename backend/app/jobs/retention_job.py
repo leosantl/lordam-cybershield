@@ -22,7 +22,7 @@ async def run_retention_for_tenant(session: AsyncSession, *, tenant_id: str, res
     # entrada de usuario). Sinalizado pelo SAST (regra
     # sql-text-string-interpolation) e revisado: seguro como esta.
     result = await session.execute(
-        text(f"DELETE FROM {resource_type} WHERE tenant_id = :t AND created_at < :cutoff"),  # nosemgrep: sql-text-string-interpolation
+        text(f"DELETE FROM {resource_type} WHERE tenant_id = :t AND created_at < :cutoff"),  # nosemgrep: sql-text-string-interpolation,python.sqlalchemy.security.audit.avoid-sqlalchemy-text
         {"t": tenant_id, "cutoff": cutoff},
     )
     await session.commit()
