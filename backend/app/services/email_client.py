@@ -1,7 +1,9 @@
 # Fase 4: conteudo e envio de e-mail de notificacao de alertas, via SMTP
 # generico (smtplib, stdlib -- nenhuma dependencia nova). Sem HTML/template
-# engine (texto simples, YAGNI do design) e sem TLS/STARTTLS (ver Premissa
-# no cabecalho do plano de implementacao).
+# engine (texto simples, YAGNI do design). STARTTLS e opt-in via
+# SMTP_USE_TLS (ver app/config.py) -- fix pos-auditoria de seguranca: a
+# versao original nunca negociava TLS, enviando credencial e corpo do
+# e-mail sempre em texto claro.
 import smtplib
 from email.message import EmailMessage
 
@@ -32,6 +34,8 @@ def send_email(*, to: str, subject: str, body: str) -> None:
     msg.set_content(body)
 
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+        if settings.smtp_use_tls:
+            server.starttls()
         if settings.smtp_user:
             server.login(settings.smtp_user, settings.smtp_password)
         server.send_message(msg)

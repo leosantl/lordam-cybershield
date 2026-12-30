@@ -3,7 +3,6 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
-from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.core.security import hash_password
 from app.core.audit import write_audit_event
@@ -15,19 +14,18 @@ from app.schemas.user import UserCreate, UserOut
 router = APIRouter(prefix="/v1/users", tags=["users"])
 
 @router.get("", response_model=list[UserOut])
-async def list_users(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+async def list_users(db: AsyncSession = Depends(get_db), user=Depends(require_permission("users.manage"))):
     # Fix pos-auditoria de seguranca: faltava esta checagem (achado ALTO-2)
     # -- sem ela, qualquer membro autenticado do tenant, inclusive o papel
     # "cliente", conseguia enumerar e-mails/IDs de todos os usuarios do
-    # tenant. Mesma permissao ja exigida por POST /v1/users.
-    require_permission("users.manage")(user)
+    # tenant. Mesma permissao ja exigida por POST /v1/users. Agora aplicada
+    # via Depends() em vez de chamada manual no corpo -- ver rbac.py.
     rows = (await db.execute(select(User))).scalars().all()  # RLS restringe ao tenant da sessao
     return [UserOut(id=str(r.id), email=r.email, tenant_id=str(r.tenant_id)) for r in rows]
 
 
 @router.post("", response_model=UserOut, status_code=201)
-async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
-    require_permission("users.manage")(user)
+async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db), user=Depends(require_permission("users.manage"))):
     tenant_id = user["tenant_id"]  # nunca de payload
     new_user = User(tenant_id=tenant_id, email=payload.email, password_hash=hash_password(payload.password))
     db.add(new_user)

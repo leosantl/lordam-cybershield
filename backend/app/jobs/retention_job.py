@@ -15,8 +15,14 @@ async def run_retention_for_tenant(session: AsyncSession, *, tenant_id: str, res
     if resource_type not in _DELETABLE_TABLES:
         return 0
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    # O nome da tabela nao pode ser bind parameter em SQL (so valores, nunca
+    # identificadores) -- seguro aqui porque `resource_type` ja passou pelo
+    # allowlist `_DELETABLE_TABLES` logo acima, e vem de
+    # list_retention_policies() (coluna de uma tabela interna, nunca de
+    # entrada de usuario). Sinalizado pelo SAST (regra
+    # sql-text-string-interpolation) e revisado: seguro como esta.
     result = await session.execute(
-        text(f"DELETE FROM {resource_type} WHERE tenant_id = :t AND created_at < :cutoff"),
+        text(f"DELETE FROM {resource_type} WHERE tenant_id = :t AND created_at < :cutoff"),  # nosemgrep: sql-text-string-interpolation,python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         {"t": tenant_id, "cutoff": cutoff},
     )
     await session.commit()

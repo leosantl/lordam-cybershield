@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.database import get_db
 from app.models.alert import Alert
@@ -16,8 +15,7 @@ router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
 
 
 @router.get("/summary", response_model=DashboardSummaryOut)
-async def get_summary(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
-    require_permission("audit.read")(user)
+async def get_summary(db: AsyncSession = Depends(get_db), user=Depends(require_permission("audit.read"))):
     desde = datetime.now(timezone.utc) - timedelta(hours=24)
 
     # RLS restringe ao tenant da sessao, mesmo padrao de GET /v1/alerts --
