@@ -8,6 +8,7 @@ from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.database import get_db
 from app.models.alert import Alert
+from app.models.notification import Notification
 from app.schemas.dashboard import AlertCounts, DashboardSummaryOut, NotificationCounts
 
 router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
@@ -25,9 +26,14 @@ async def get_summary(db: AsyncSession = Depends(get_db), user=Depends(get_curre
     )).all()
     alerts = AlertCounts(**{status: count for status, count in alert_rows})
 
+    notification_rows = (await db.execute(
+        select(Notification.status, func.count()).where(Notification.created_at >= desde).group_by(Notification.status)
+    )).all()
+    notifications = NotificationCounts(**{status: count for status, count in notification_rows})
+
     return DashboardSummaryOut(
         alerts=alerts,
-        notifications=NotificationCounts(),
+        notifications=notifications,
         siem_event_count=0,
         siem_unavailable=False,
     )

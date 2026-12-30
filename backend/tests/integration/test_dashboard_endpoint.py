@@ -62,3 +62,25 @@ async def test_alert_counts_exclude_alerts_older_than_24h(client_tenant_a, tenan
 
     resp = client_tenant_a.get("/v1/dashboard/summary")
     assert resp.json()["alerts"] == {"aberto": 0, "reconhecido": 0, "resolvido": 0}
+
+
+from app.models.notification import Notification
+
+
+async def _insert_notification(tenant_id, alert_id, *, status="enviado"):
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_id)})
+        session.add(Notification(tenant_id=tenant_id, alert_id=uuid.UUID(alert_id), recipient_email="x@x.com",
+                                   event_type="criado", status=status))
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_notification_counts_by_status_within_24h(client_tenant_a, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+    await _insert_notification(tenant_a.id, alert_id, status="enviado")
+    await _insert_notification(tenant_a.id, alert_id, status="enviado")
+    await _insert_notification(tenant_a.id, alert_id, status="falhou")
+
+    resp = client_tenant_a.get("/v1/dashboard/summary")
+    assert resp.json()["notifications"] == {"pendente": 0, "enviado": 2, "falhou": 1, "falhou_definitivo": 0}
