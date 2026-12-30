@@ -59,3 +59,20 @@ def test_settings_has_tenant_lookup_url_field(monkeypatch):
         # acima: sem isso, o Settings cacheado com VAULT_MASTER_KEY="k"
         # (invalido) corrompe get_settings() para o resto do processo pytest.
         get_settings.cache_clear()
+
+def test_settings_has_smtp_and_app_base_url_defaults(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL_APP", "postgresql+asyncpg://u:p@localhost/db")
+    monkeypatch.setenv("JWT_SECRET", "s3cr3t")
+    monkeypatch.setenv("VAULT_MASTER_KEY", "k")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.smtp_host == "localhost"
+        assert settings.smtp_port == 1025
+        assert settings.smtp_from == "alerts@lordam.local"
+        assert settings.app_base_url == "http://localhost:3000"
+    finally:
+        # Ver finally de test_settings_reads_env/test_settings_has_opensearch_defaults
+        # acima: sem isso, o Settings cacheado com VAULT_MASTER_KEY="k"
+        # (invalido) corrompe get_settings() para o resto do processo pytest.
+        get_settings.cache_clear()

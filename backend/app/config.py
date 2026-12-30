@@ -33,6 +33,22 @@ class Settings(BaseSettings):
     # database_url_login_lookup/database_url_api_key_lookup acima). Ver
     # alembic/versions/0018_tenant_lookup_role.py e app/database.py.
     database_url_tenant_lookup: str = ""
+    # SMTP generico para o envio de e-mails de notificacao de alertas (Fase
+    # 4, ver app/services/email_client.py e
+    # app/jobs/notification_dispatch_job.py). Defaults seguros (apontam para
+    # um SMTP de desenvolvimento local, ex. MailHog) para nao quebrar
+    # Settings() em ambientes/CI que ainda nao definem essas env vars --
+    # diferente das roles de banco minimas acima, SMTP nunca e usado antes
+    # de app.current_tenant_id estar setado, entao nao ha problema de "ovo e
+    # galinha" aqui.
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "alerts@lordam.local"
+    # Usado para montar o link ${APP_BASE_URL}/alertas no corpo do e-mail de
+    # notificacao (Fase 4) -- string simples, sem role de banco.
+    app_base_url: str = "http://localhost:3000"
     opensearch_url: str = "http://localhost:9200"
     opensearch_username: str = "admin"
     opensearch_password: str = ""
