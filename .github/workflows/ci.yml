@@ -202,7 +202,7 @@ jobs:
         ports: ["8200:8200"]
         options: >-
           --cap-add=IPC_LOCK
-          --health-cmd "wget -qO- http://localhost:8200/v1/sys/health?standbyok=true"
+          --health-cmd "wget -qO- http://127.0.0.1:8200/v1/sys/health?standbyok=true"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       VAULT_ADDR: http://localhost:8200
