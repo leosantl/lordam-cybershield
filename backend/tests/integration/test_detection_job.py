@@ -1,0 +1,63 @@
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+from sqlalchemy import text
+
+from app.core.detection_rules import DetectionRule
+from app.database import AsyncSessionLocal
+from app.models.tenant import Tenant
+
+_RULE = DetectionRule(rule_name="auth.login_failed.burst", event_type="auth.login_failed", threshold=5, window_minutes=10)
+
+
+async def _create_tenant(session, name="Det"):
+    tid = uuid.uuid4()
+    await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+    session.add(Tenant(id=tid, name=name, slug=f"{name.lower()}-{tid}"))
+    await session.commit()
+    return tid
+
+
+async def _insert_events(session, tenant_id, event_type, count):
+    now = datetime.now(timezone.utc)
+    for _ in range(count):
+        await session.execute(text(
+            "INSERT INTO security_events (id, tenant_id, event_type, created_at) "
+            "VALUES (gen_random_uuid(), :t, :e, :created_at)"
+        ), {"t": tenant_id, "e": event_type, "created_at": now})
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_creates_alert_when_threshold_is_exceeded():
+    from app.jobs.detection_job import evaluate_rule_for_tenant
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "Det1")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 5)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        alert = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+        await session.commit()
+
+        assert alert is not None
+        assert alert.status == "aberto"
+        assert alert.event_count == 5
+        assert alert.rule_name == "auth.login_failed.burst"
+
+
+@pytest.mark.asyncio
+async def test_does_not_create_alert_below_threshold():
+    from app.jobs.detection_job import evaluate_rule_for_tenant
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "Det2")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 4)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        alert = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+
+        assert alert is None
