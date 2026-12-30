@@ -74,7 +74,13 @@ export default function DashboardPage() {
             <h2 className="text-sm font-medium uppercase tracking-wide text-ink-600">
               Eventos SIEM (24h)
             </h2>
-            <p className="mt-3 text-3xl font-semibold text-ink-900">{summary.siem_event_count}</p>
+            <p className="mt-3 text-3xl font-semibold text-ink-900">
+              {summary.siem_unavailable ? (
+                <span className="text-base font-medium text-danger-700">Indisponível</span>
+              ) : (
+                summary.siem_event_count
+              )}
+            </p>
           </section>
 
           <section className="rounded-lg border border-surface-border bg-surface p-4">

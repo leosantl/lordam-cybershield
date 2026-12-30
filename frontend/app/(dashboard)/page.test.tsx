@@ -30,3 +30,20 @@ test("loads and renders alert, siem and notification counts on mount", async () 
   expect(screen.getByText("57")).toBeInTheDocument();
   expect(screen.getByText("4")).toBeInTheDocument();
 });
+
+test('shows "Indisponível" for SIEM events when siem_unavailable is true', async () => {
+  mockFetchOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      period_hours: 24,
+      alerts: { aberto: 0, reconhecido: 0, resolvido: 0 },
+      notifications: { pendente: 0, enviado: 0, falhou: 0, falhou_definitivo: 0 },
+      siem_event_count: null,
+      siem_unavailable: true,
+    }),
+  });
+
+  render(<DashboardPage />);
+  await waitFor(() => expect(screen.getByText(/indispon[íi]vel/i)).toBeInTheDocument());
+});
