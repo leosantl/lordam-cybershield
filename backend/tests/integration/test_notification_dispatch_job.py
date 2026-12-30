@@ -153,7 +153,7 @@ async def test_run_notification_dispatch_for_all_tenants_continues_after_one_ten
         tid_ok = await _create_tenant(session, "NotifAllOk")
         alert_fail = await _create_alert(session, tid_fail)
         alert_ok = await _create_alert(session, tid_ok)
-        notif_fail_id = await _create_notification(session, tid_fail, alert_fail)
+        await _create_notification(session, tid_fail, alert_fail)
         notif_ok_id = await _create_notification(session, tid_ok, alert_ok)
 
     monkeypatch.setattr(mod, "send_email", Mock())
