@@ -26,3 +26,16 @@ test("shows Alertas link for analista role but not for cliente", () => {
   rerender(<DashboardLayout role="analista">{null}</DashboardLayout>);
   expect(screen.getByText(/^alertas$/i)).toBeInTheDocument();
 });
+
+test('shows "Visão geral" link pointing to "/" for every role, including cliente', () => {
+  const { rerender } = render(<DashboardLayout role="cliente">{null}</DashboardLayout>);
+  expect(screen.getByRole("link", { name: /vis[ãa]o geral/i })).toHaveAttribute("href", "/");
+
+  rerender(<DashboardLayout role="administrador">{null}</DashboardLayout>);
+  expect(screen.getByRole("link", { name: /vis[ãa]o geral/i })).toHaveAttribute("href", "/");
+});
+
+test('shows "Visão geral" link even without a role prop', () => {
+  render(<DashboardLayout>{null}</DashboardLayout>);
+  expect(screen.getByRole("link", { name: /vis[ãa]o geral/i })).toBeInTheDocument();
+});

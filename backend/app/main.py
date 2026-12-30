@@ -13,6 +13,7 @@ from app.api.v1.health import router as health_router
 from app.api.v1.api_keys import router as api_keys_router
 from app.api.v1.siem import router as siem_router
 from app.api.v1.alerts import router as alerts_router
+from app.api.v1.dashboard import router as dashboard_router
 from app.jobs.scheduler import start_scheduler
 
 configure_logging()
@@ -47,6 +48,7 @@ app.include_router(health_router)
 app.include_router(api_keys_router)
 app.include_router(siem_router)
 app.include_router(alerts_router)
+app.include_router(dashboard_router)
 
 @app.on_event("startup")
 async def _on_startup():
