@@ -40,3 +40,40 @@ async def test_analista_can_also_list_alerts(client_tenant_a_as_analista, tenant
     await _insert_alert(tenant_a.id)
     resp = client_tenant_a_as_analista.get("/v1/alerts")
     assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_administrador_can_acknowledge_and_resolve_own_tenant_alert(client_tenant_a, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+
+    ack_resp = client_tenant_a.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert ack_resp.status_code == 200
+    assert ack_resp.json()["status"] == "reconhecido"
+
+    resolve_resp = client_tenant_a.patch(f"/v1/alerts/{alert_id}", json={"status": "resolvido"})
+    assert resolve_resp.status_code == 200
+    body = resolve_resp.json()
+    assert body["status"] == "resolvido"
+    assert body["resolved_at"] is not None
+    assert body["resolved_by"] is not None
+
+
+@pytest.mark.asyncio
+async def test_analista_can_also_update_alert_status(client_tenant_a_as_analista, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+    resp = client_tenant_a_as_analista.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_cliente_cannot_update_alert_status(client_tenant_a_as_cliente, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+    resp = client_tenant_a_as_cliente.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_updating_another_tenants_alert_returns_404_not_403(client_tenant_a, client_tenant_b, tenant_b):
+    alert_id = await _insert_alert(tenant_b.id)
+    resp = client_tenant_a.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert resp.status_code == 404

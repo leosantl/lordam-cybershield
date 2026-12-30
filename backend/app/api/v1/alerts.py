@@ -6,7 +6,9 @@
 # (essa fica sob "alerts.manage", usada no PATCH). Nao filtra por tenant_id
 # explicitamente na query: confia inteiramente em RLS, mesmo padrao ja
 # usado em GET /v1/audit-logs e GET /v1/api-keys.
-from fastapi import APIRouter, Depends
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +16,7 @@ from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.database import get_db
 from app.models.alert import Alert
-from app.schemas.alert import AlertOut, AlertsResponse
+from app.schemas.alert import AlertOut, AlertsResponse, AlertUpdate
 
 router = APIRouter(prefix="/v1/alerts", tags=["alerts"])
 
@@ -33,3 +35,26 @@ async def list_alerts(db: AsyncSession = Depends(get_db), user=Depends(get_curre
     require_permission("audit.read")(user)
     rows = (await db.execute(select(Alert).order_by(Alert.last_seen.desc()))).scalars().all()  # RLS restringe ao tenant da sessao
     return AlertsResponse(items=[_to_out(a) for a in rows], total=len(rows))
+
+
+@router.patch("/{alert_id}", response_model=AlertOut)
+async def update_alert(
+    alert_id: str, payload: AlertUpdate, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)
+):
+    require_permission("alerts.manage")(user)
+    # Filtro explicito por id E tenant_id, alem da RLS -- mesmo padrao de
+    # defesa em profundidade de revoke_api_key (app/services/api_key_service.py):
+    # um id de alerta de OUTRO tenant retorna 404, nunca 403, para nao
+    # revelar sua existencia.
+    alert = (await db.execute(
+        select(Alert).where(Alert.id == alert_id, Alert.tenant_id == user["tenant_id"])
+    )).scalar_one_or_none()
+    if alert is None:
+        raise HTTPException(status_code=404, detail="alerta nao encontrado")
+
+    alert.status = payload.status
+    if payload.status == "resolvido":
+        alert.resolved_at = datetime.now(timezone.utc)
+        alert.resolved_by = user["user_id"]
+    await db.flush()
+    return _to_out(alert)
