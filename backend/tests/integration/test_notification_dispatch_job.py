@@ -85,3 +85,36 @@ async def test_dispatch_increments_retry_and_marks_falhou_on_failure(monkeypatch
         assert row.status == "falhou"
         assert row.retry_count == 1
         assert row.last_attempt_at is not None
+
+
+@pytest.mark.asyncio
+async def test_dispatch_marks_falhou_definitivo_after_third_failure(monkeypatch):
+    import app.jobs.notification_dispatch_job as mod
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "NotifDisp3")
+        alert_id = await _create_alert(session, tid)
+        past = datetime.now(timezone.utc) - timedelta(minutes=10)
+        notif_id = await _create_notification(session, tid, alert_id, status="falhou", retry_count=2,
+                                                last_attempt_at=past)
+
+        def _boom(**kwargs):
+            raise RuntimeError("smtp indisponivel")
+        monkeypatch.setattr(mod, "send_email", _boom)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await mod.dispatch_pending_notifications_for_tenant(session, tenant_id=str(tid))
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        row = (await session.execute(select(Notification).where(Notification.id == notif_id))).scalar_one()
+        assert row.status == "falhou_definitivo"
+        assert row.retry_count == 3
+
+        # Nova rodada do job: a notificacao falhou_definitivo nunca mais e
+        # tentada (retry_count < 3 ja a exclui da query).
+        send_mock_2 = Mock()
+        monkeypatch.setattr(mod, "send_email", send_mock_2)
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await mod.dispatch_pending_notifications_for_tenant(session, tenant_id=str(tid))
+        send_mock_2.assert_not_called()
