@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     # acima). Ver alembic/versions/0016_retention_lookup_role.py e
     # app/database.py.
     database_url_retention_lookup: str = ""
+    # Role minima e dedicada (lordam_tenant_lookup, Fase 3): usada SOMENTE
+    # pelo job de deteccao para descobrir quais tenants estao ativos ANTES
+    # de app.current_tenant_id estar setado (mesmo motivo de
+    # database_url_login_lookup/database_url_api_key_lookup acima). Ver
+    # alembic/versions/0018_tenant_lookup_role.py e app/database.py.
+    database_url_tenant_lookup: str = ""
     opensearch_url: str = "http://localhost:9200"
     opensearch_username: str = "admin"
     opensearch_password: str = ""
