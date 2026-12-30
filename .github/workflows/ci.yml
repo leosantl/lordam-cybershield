@@ -96,6 +96,27 @@ jobs:
           GITLEAKS_CONFIG: .gitleaks.toml
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  sast:
+    # Achado da auditoria: o pipeline nao tinha nenhum SAST (so
+    # dependency-scan e secret-scan, que nao olham para a logica do
+    # proprio codigo). `.semgrep.yml` (raiz do repo) traz regras proprias
+    # deste projeto, testadas localmente contra o codigo atual (0
+    # achados) -- entre elas, uma que detecta exatamente o padrao que
+    # causou os achados ALTO-1/ALTO-2 da auditoria anterior (chamada
+    # manual de require_permission em vez de via Depends). `p/python` e
+    # `p/security-audit` (registry publico do Semgrep) somam cobertura
+    # generica; nao puderam ser validados a partir do ambiente de
+    # desenvolvimento usado nesta sessao (sem acesso a semgrep.dev), mas
+    # rodam normalmente aqui porque runners do GitHub Actions tem acesso
+    # de rede padrao.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install semgrep
+      - run: semgrep --config .semgrep.yml --config p/python --config p/security-audit backend/app --error
+
   isolation:
     runs-on: ubuntu-latest
     needs: test

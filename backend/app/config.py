@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "alerts@lordam.local"
+    # Fix pos-auditoria de seguranca: o envio original nunca negociava TLS,
+    # sempre em texto claro -- credencial SMTP e corpo do e-mail incluidos.
+    # Default False para nao quebrar o MailHog de desenvolvimento local
+    # (localhost:1025), que normalmente nao fala STARTTLS; qualquer ambiente
+    # real deve setar SMTP_USE_TLS=true.
+    smtp_use_tls: bool = False
     # Usado para montar o link ${APP_BASE_URL}/alertas no corpo do e-mail de
     # notificacao (Fase 4) -- string simples, sem role de banco.
     app_base_url: str = "http://localhost:3000"

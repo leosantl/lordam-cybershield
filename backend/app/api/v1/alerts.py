@@ -12,7 +12,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.database import get_db
 from app.models.alert import Alert
@@ -46,8 +45,7 @@ async def _latest_notification_status_by_alert(db: AsyncSession, *, alert_ids: l
 
 
 @router.get("", response_model=AlertsResponse)
-async def list_alerts(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
-    require_permission("audit.read")(user)
+async def list_alerts(db: AsyncSession = Depends(get_db), user=Depends(require_permission("audit.read"))):
     rows = (await db.execute(select(Alert).order_by(Alert.last_seen.desc()))).scalars().all()  # RLS restringe ao tenant da sessao
     status_by_alert = await _latest_notification_status_by_alert(db, alert_ids=[a.id for a in rows])
     return AlertsResponse(
@@ -58,9 +56,9 @@ async def list_alerts(db: AsyncSession = Depends(get_db), user=Depends(get_curre
 
 @router.patch("/{alert_id}", response_model=AlertOut)
 async def update_alert(
-    alert_id: str, payload: AlertUpdate, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)
+    alert_id: str, payload: AlertUpdate, db: AsyncSession = Depends(get_db),
+    user=Depends(require_permission("alerts.manage")),
 ):
-    require_permission("alerts.manage")(user)
     # Filtro explicito por id E tenant_id, alem da RLS -- mesmo padrao de
     # defesa em profundidade de revoke_api_key (app/services/api_key_service.py):
     # um id de alerta de OUTRO tenant retorna 404, nunca 403, para nao

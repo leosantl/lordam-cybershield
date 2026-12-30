@@ -3,7 +3,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
-from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.core.security import decode_access_token
 from app.models.health import ServiceHealth
@@ -50,7 +49,6 @@ async def heartbeat(payload: dict, request: Request, db: AsyncSession = Depends(
     return {"status": row.status}
 
 @router.get("/status")
-async def health_status(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
-    require_permission("health.read")(user)
+async def health_status(db: AsyncSession = Depends(get_db), user=Depends(require_permission("health.read"))):
     rows = (await db.execute(select(ServiceHealth))).scalars().all()
     return [{"agent_name": r.agent_name, "status": r.status, "last_heartbeat_at": r.last_heartbeat_at.isoformat()} for r in rows]

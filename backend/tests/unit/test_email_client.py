@@ -36,6 +36,62 @@ def test_build_email_body_text_differs_per_event_type(monkeypatch):
         get_settings.cache_clear()
 
 
+def test_send_email_uses_starttls_when_enabled(monkeypatch):
+    # Achado da auditoria: envio original nunca negociava TLS, sempre em
+    # texto claro (credencial SMTP e corpo do e-mail incluidos). SMTP_USE_TLS
+    # e opt-in (default False, ver config.py) para nao quebrar o MailHog de
+    # desenvolvimento local, que normalmente nao fala STARTTLS.
+    from unittest.mock import MagicMock
+
+    import app.services.email_client as mod
+
+    _set_base_settings(monkeypatch)
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_USER", "smtp-user")
+    monkeypatch.setenv("SMTP_PASSWORD", "smtp-pass")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+    get_settings.cache_clear()
+
+    smtp_instance = MagicMock()
+    smtp_instance.__enter__.return_value = smtp_instance
+    smtp_cls = MagicMock(return_value=smtp_instance)
+    monkeypatch.setattr(mod.smtplib, "SMTP", smtp_cls)
+
+    try:
+        mod.send_email(to="dest@example.com", subject="Assunto", body="Corpo")
+
+        smtp_instance.starttls.assert_called_once()
+        # starttls precisa vir ANTES do login, senao a senha ainda viaja em
+        # texto claro no primeiro comando SMTP depois de EHLO.
+        order = [c[0] for c in smtp_instance.method_calls]
+        assert order.index("starttls") < order.index("login")
+    finally:
+        get_settings.cache_clear()
+
+
+def test_send_email_skips_starttls_when_disabled_by_default(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import app.services.email_client as mod
+
+    _set_base_settings(monkeypatch)
+    monkeypatch.setenv("SMTP_HOST", "localhost")
+    monkeypatch.setenv("SMTP_PORT", "1025")
+    get_settings.cache_clear()
+
+    smtp_instance = MagicMock()
+    smtp_instance.__enter__.return_value = smtp_instance
+    smtp_cls = MagicMock(return_value=smtp_instance)
+    monkeypatch.setattr(mod.smtplib, "SMTP", smtp_cls)
+
+    try:
+        mod.send_email(to="dest@example.com", subject="Assunto", body="Corpo")
+        smtp_instance.starttls.assert_not_called()
+    finally:
+        get_settings.cache_clear()
+
+
 def test_send_email_uses_configured_smtp_host_and_sends_message(monkeypatch):
     from unittest.mock import MagicMock
 

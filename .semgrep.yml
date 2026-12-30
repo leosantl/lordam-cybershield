@@ -1,0 +1,43 @@
+rules:
+  - id: rbac-manual-permission-call
+    languages: [python]
+    severity: ERROR
+    paths:
+      include: ["backend/app/**"]
+    message: >
+      require_permission(...) chamado manualmente dentro do corpo de uma rota,
+      em vez de Depends(require_permission(...)) na assinatura. Chamada manual
+      e exatamente o padrao que ja causou dois achados de auditoria (GET
+      /v1/users e GET /v1/audit-logs sem autorizacao, porque a chamada foi
+      esquecida no corpo do handler).
+    patterns:
+      - pattern: require_permission(...)(...)
+
+  - id: sql-text-string-interpolation
+    languages: [python]
+    severity: ERROR
+    paths:
+      include: ["backend/app/**"]
+    message: >
+      SQL textual montado com f-string/format/concat/% em vez de bind
+      parameters. Risco de SQL injection -- use `:nome` e um dict de
+      parametros, como o resto do projeto ja faz em toda query via text().
+      Se o valor interpolado e um identificador (nome de tabela/coluna) que
+      nao pode ser bind parameter, valide-o antes contra um allowlist fixo
+      no codigo e documente isso com um comentario proximo ao `# nosemgrep`.
+    patterns:
+      - pattern-either:
+          - pattern: text(f"...")
+          - pattern: text("..." % ...)
+          - pattern: text("..." + ...)
+
+  - id: no-eval-exec
+    languages: [python]
+    severity: ERROR
+    paths:
+      include: ["backend/app/**"]
+    message: "eval()/exec() sobre dado nao confiavel permite execucao de codigo arbitrario."
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: exec(...)

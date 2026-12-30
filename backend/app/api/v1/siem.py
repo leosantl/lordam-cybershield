@@ -3,7 +3,6 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.schemas.siem import SiemEventOut, SiemEventsResponse
 from app.services.opensearch_client import OpenSearchUnavailableError, search_tenant_events
@@ -19,9 +18,8 @@ async def list_events(
     q: str | None = None,
     limit: int = Query(50, le=200),
     offset: int = 0,
-    user=Depends(get_current_user),
+    user=Depends(require_permission("audit.read")),
 ):
-    require_permission("audit.read")(user)
     # tenant sempre de user["tenant_id"] (sessao autenticada) -- qualquer
     # "tenant_id" na query string e ignorado, mesma regra nao-negociavel da
     # Fase 1 (ver app/middleware/tenant_context.py).
