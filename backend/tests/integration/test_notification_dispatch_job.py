@@ -61,3 +61,27 @@ async def test_dispatch_marks_notification_as_sent_on_success(monkeypatch):
         row = (await session.execute(select(Notification).where(Notification.id == notif_id))).scalar_one()
         assert row.status == "enviado"
         assert row.last_attempt_at is not None
+
+
+@pytest.mark.asyncio
+async def test_dispatch_increments_retry_and_marks_falhou_on_failure(monkeypatch):
+    import app.jobs.notification_dispatch_job as mod
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "NotifDisp2")
+        alert_id = await _create_alert(session, tid)
+        notif_id = await _create_notification(session, tid, alert_id)
+
+        def _boom(**kwargs):
+            raise RuntimeError("smtp indisponivel")
+        monkeypatch.setattr(mod, "send_email", _boom)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await mod.dispatch_pending_notifications_for_tenant(session, tenant_id=str(tid))
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        row = (await session.execute(select(Notification).where(Notification.id == notif_id))).scalar_one()
+        assert row.status == "falhou"
+        assert row.retry_count == 1
+        assert row.last_attempt_at is not None
