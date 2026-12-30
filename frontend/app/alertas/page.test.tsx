@@ -79,3 +79,44 @@ test("acknowledging an open alert calls PATCH and reloads the list", async () =>
   expect(patchInit.method).toBe("PATCH");
   expect(JSON.parse(patchInit.body)).toEqual({ status: "reconhecido" });
 });
+
+test("shows the notification status badge when last_notification_status is present", async () => {
+  mockFetchSequence([
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        items: [
+          { id: "1", rule_name: "auth.login_failed.burst", status: "aberto", event_count: 5,
+            window_minutes: 10, first_seen: "2026-01-01T00:00:00Z", last_seen: "2026-01-01T00:05:00Z",
+            resolved_at: null, last_notification_status: "falhou_definitivo" },
+        ],
+        total: 1,
+      }),
+    },
+  ]);
+
+  render(<AlertasPage />);
+  await waitFor(() => expect(screen.getByText(/falhou definitivo/i)).toBeInTheDocument());
+});
+
+test("renders no notification badge when last_notification_status is null", async () => {
+  mockFetchSequence([
+    {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        items: [
+          { id: "1", rule_name: "auth.login_failed.burst", status: "aberto", event_count: 5,
+            window_minutes: 10, first_seen: "2026-01-01T00:00:00Z", last_seen: "2026-01-01T00:05:00Z",
+            resolved_at: null, last_notification_status: null },
+        ],
+        total: 1,
+      }),
+    },
+  ]);
+
+  render(<AlertasPage />);
+  await waitFor(() => expect(screen.getByText(/auth\.login_failed\.burst/i)).toBeInTheDocument());
+  expect(screen.queryByText(/pendente|enviado|falhou/i)).not.toBeInTheDocument();
+});

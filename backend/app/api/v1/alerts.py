@@ -16,25 +16,44 @@ from app.core.deps import get_current_user
 from app.core.rbac import require_permission
 from app.database import get_db
 from app.models.alert import Alert
+from app.models.notification import Notification
 from app.schemas.alert import AlertOut, AlertsResponse, AlertUpdate
+from app.services.notification_service import enqueue_notification
 
 router = APIRouter(prefix="/v1/alerts", tags=["alerts"])
 
 
-def _to_out(a: Alert) -> AlertOut:
+def _to_out(a: Alert, *, last_notification_status: str | None = None) -> AlertOut:
     return AlertOut(
         id=str(a.id), rule_name=a.rule_name, status=a.status, event_count=a.event_count,
         window_minutes=a.window_minutes, first_seen=a.first_seen, last_seen=a.last_seen,
         created_at=a.created_at, resolved_at=a.resolved_at,
         resolved_by=str(a.resolved_by) if a.resolved_by else None,
+        last_notification_status=last_notification_status,
     )
+
+
+async def _latest_notification_status_by_alert(db: AsyncSession, *, alert_ids: list) -> dict:
+    if not alert_ids:
+        return {}
+    rows = (await db.execute(
+        select(Notification.alert_id, Notification.status)
+        .where(Notification.alert_id.in_(alert_ids))
+        .distinct(Notification.alert_id)
+        .order_by(Notification.alert_id, Notification.created_at.desc())
+    )).all()
+    return {r[0]: r[1] for r in rows}
 
 
 @router.get("", response_model=AlertsResponse)
 async def list_alerts(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
     require_permission("audit.read")(user)
     rows = (await db.execute(select(Alert).order_by(Alert.last_seen.desc()))).scalars().all()  # RLS restringe ao tenant da sessao
-    return AlertsResponse(items=[_to_out(a) for a in rows], total=len(rows))
+    status_by_alert = await _latest_notification_status_by_alert(db, alert_ids=[a.id for a in rows])
+    return AlertsResponse(
+        items=[_to_out(a, last_notification_status=status_by_alert.get(a.id)) for a in rows],
+        total=len(rows),
+    )
 
 
 @router.patch("/{alert_id}", response_model=AlertOut)
@@ -52,9 +71,15 @@ async def update_alert(
     if alert is None:
         raise HTTPException(status_code=404, detail="alerta nao encontrado")
 
+    status_changed = alert.status != payload.status
     alert.status = payload.status
     if payload.status == "resolvido":
         alert.resolved_at = datetime.now(timezone.utc)
         alert.resolved_by = user["user_id"]
+    if status_changed:
+        # event_type == novo status ("reconhecido"/"resolvido") -- ver
+        # design, secao "Fluxo de disparo". Sem mudanca real de status, sem
+        # enqueue (ex.: PATCH repetido com o mesmo status).
+        await enqueue_notification(db, alert=alert, event_type=payload.status)
     await db.flush()
     return _to_out(alert)

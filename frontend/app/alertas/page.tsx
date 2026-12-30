@@ -10,6 +10,7 @@ type AlertItem = {
   first_seen: string;
   last_seen: string;
   resolved_at: string | null;
+  last_notification_status: string | null;
 };
 
 type AlertsResponse = {
@@ -26,6 +27,19 @@ const STATUS_LABEL: Record<string, string> = {
 function statusBadgeClass(status: string) {
   if (status === "aberto") return "bg-danger-50 text-danger-700";
   if (status === "reconhecido") return "bg-accent-50 text-accent-700";
+  return "bg-surface-muted text-ink-600";
+}
+
+const NOTIFICATION_STATUS_LABEL: Record<string, string> = {
+  pendente: "Pendente",
+  enviado: "Enviado",
+  falhou: "Falhou",
+  falhou_definitivo: "Falhou definitivo",
+};
+
+function notificationBadgeClass(status: string) {
+  if (status === "enviado") return "bg-accent-50 text-accent-700";
+  if (status === "falhou" || status === "falhou_definitivo") return "bg-danger-50 text-danger-700";
   return "bg-surface-muted text-ink-600";
 }
 
@@ -98,13 +112,14 @@ export default function AlertasPage() {
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Eventos</th>
                 <th className="px-4 py-3 font-medium">Última ocorrência</th>
+                <th className="px-4 py-3 font-medium">Notificação</th>
                 <th className="px-4 py-3 font-medium">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-border">
               {loading && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">
                     Carregando alertas...
                   </td>
                 </tr>
@@ -112,7 +127,7 @@ export default function AlertasPage() {
 
               {!loading && alerts.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">
                     Nenhum alerta no momento.
                   </td>
                 </tr>
@@ -130,6 +145,13 @@ export default function AlertasPage() {
                     <td className="px-4 py-3 text-ink-700">{alert.event_count}</td>
                     <td className="px-4 py-3 text-ink-700">
                       {new Date(alert.last_seen).toLocaleString("pt-BR")}
+                    </td>
+                    <td className="px-4 py-3">
+                      {alert.last_notification_status && (
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${notificationBadgeClass(alert.last_notification_status)}`}>
+                          {NOTIFICATION_STATUS_LABEL[alert.last_notification_status] ?? alert.last_notification_status}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       {alert.status !== "resolvido" && (

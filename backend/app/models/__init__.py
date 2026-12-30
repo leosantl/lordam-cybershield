@@ -9,3 +9,4 @@ from app.models.retention import RetentionPolicy  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.security_event import SecurityEvent  # noqa: F401
 from app.models.alert import Alert  # noqa: F401
+from app.models.notification import Notification  # noqa: F401

@@ -177,6 +177,75 @@ async def test_run_detection_for_all_tenants_creates_alerts_for_active_tenants_o
         assert len(inactive_alerts) == 0
 
 
+async def _create_recipient(session, tenant_id, role_name, email):
+    from sqlalchemy import select as _select
+    from app.core.security import hash_password
+    from app.models.rbac import Role
+    from app.models.user import User
+    from app.models.user_role import UserRole
+
+    role = (await session.execute(_select(Role).where(Role.name == role_name))).scalar_one()
+    user = User(tenant_id=tenant_id, email=email, password_hash=hash_password("Secret123!"))
+    session.add(user)
+    await session.flush()
+    session.add(UserRole(tenant_id=tenant_id, user_id=user.id, role_id=role.id))
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_creates_notification_when_new_alert_is_created():
+    from sqlalchemy import select
+    from app.jobs.detection_job import evaluate_rule_for_tenant
+    from app.models.notification import Notification
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "DetNotif1")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _create_recipient(session, tid, "administrador", "admin@detnotif1.com")
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 5)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        alert = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        rows = (await session.execute(select(Notification).where(Notification.alert_id == alert.id))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].recipient_email == "admin@detnotif1.com"
+        assert rows[0].event_type == "criado"
+
+
+@pytest.mark.asyncio
+async def test_does_not_enqueue_notification_on_dedup_update():
+    from sqlalchemy import select
+    from app.jobs.detection_job import evaluate_rule_for_tenant
+    from app.models.notification import Notification
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "DetNotif2")
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _create_recipient(session, tid, "administrador", "admin@detnotif2.com")
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 5)
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        first = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 2)  # total agora 7, mesmo alerta aberto
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        second = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+        await session.commit()
+
+        assert second.id == first.id
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        rows = (await session.execute(select(Notification).where(Notification.alert_id == first.id))).scalars().all()
+        assert len(rows) == 1  # nao duplicou na atualizacao de dedup
+
+
 @pytest.mark.asyncio
 async def test_run_detection_for_all_tenants_continues_after_one_tenant_fails(monkeypatch):
     import app.jobs.detection_job as mod

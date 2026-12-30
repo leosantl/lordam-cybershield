@@ -16,6 +16,7 @@ class AlertOut(BaseModel):
     created_at: datetime
     resolved_at: datetime | None = None
     resolved_by: str | None = None
+    last_notification_status: str | None = None
 
 
 class AlertsResponse(BaseModel):
