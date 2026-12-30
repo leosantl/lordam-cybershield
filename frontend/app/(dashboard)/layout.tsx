@@ -1,72 +1,19 @@
-export default function DashboardLayout({
+// frontend/app/(dashboard)/layout.tsx — server component: resolve o papel
+// (role) a partir do cookie de sessao (lib/session.ts) e repassa para
+// DashboardNav, o componente puro e testavel que de fato renderiza a
+// navegacao. Fix: antes, layout.tsx tentava receber "role" como prop
+// direta do Next.js, que nunca injeta props arbitrarias em layout.tsx (so
+// children/params) -- "role" chegava sempre undefined, entao a navegacao
+// nunca mostrava SIEM/Alertas para ninguem, mesmo um administrador
+// autenticado.
+import DashboardNav from "./DashboardNav";
+import { getSessionRole } from "@/lib/session";
+
+export default async function DashboardLayout({
   children,
-  role,
 }: {
   children: React.ReactNode;
-  // Opcional: o App Router do Next.js não injeta props arbitrárias em
-  // layout.tsx (apenas children/params), então nenhum valor "role" chega
-  // aqui automaticamente hoje. Mantido opcional para satisfazer o
-  // contrato LayoutProps do Next 16 e, na ausência de valor, assume o
-  // papel menos privilegiado (oculta itens de administrador/analista).
-  role?: string;
 }) {
-  return (
-    <div className="flex min-h-screen bg-surface-subtle">
-      <nav
-        aria-label="Navegação principal"
-        className="w-56 shrink-0 space-y-6 border-r border-surface-border bg-surface p-4"
-      >
-        <p className="text-sm font-medium uppercase tracking-wide text-accent-600">
-          LORDAM
-        </p>
-
-        <div className="space-y-1">
-          <a
-            href="/audit"
-            className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
-          >
-            Auditoria
-          </a>
-
-          {(role === "administrador" || role === "analista") && (
-            <a
-              href="/health"
-              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
-            >
-              Saude dos agentes
-            </a>
-          )}
-
-          {(role === "administrador" || role === "analista") && (
-            <a
-              href="/siem"
-              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
-            >
-              SIEM
-            </a>
-          )}
-
-          {(role === "administrador" || role === "analista") && (
-            <a
-              href="/alertas"
-              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
-            >
-              Alertas
-            </a>
-          )}
-
-          {role === "administrador" && (
-            <a
-              href="/users"
-              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
-            >
-              Gerenciar usuarios
-            </a>
-          )}
-        </div>
-      </nav>
-
-      <main className="flex-1 p-8">{children}</main>
-    </div>
-  );
+  const role = await getSessionRole();
+  return <DashboardNav role={role}>{children}</DashboardNav>;
 }
