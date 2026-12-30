@@ -133,8 +133,23 @@ async def mfa_setup(payload: dict):
         claims = decode_access_token(payload["mfa_challenge_token"])
     except Exception:
         raise HTTPException(status_code=401, detail="invalid token")
+    vault = get_vault_client()
+    # Fix pos-auditoria de seguranca (achado CRITICO): o mfa_challenge_token
+    # so prova que o chamador sabe a senha da conta (Task 30) -- nao prova
+    # posse do segundo fator ja cadastrado. Sem este check, qualquer pessoa
+    # que descubra a senha (phishing, reuso de senha, senha fraca) conseguia
+    # completar o login sozinha: chamava este endpoint para gerar um
+    # segredo TOTP proprio, sobrescrevendo o do dono real da conta, e entao
+    # chamava /mfa/verify com o proprio codigo -- bypass completo do
+    # segundo fator, justamente no momento em que ele deveria impedir o
+    # acesso. Agora so se permite gerar um segredo novo quando nenhum ainda
+    # existe para este usuario (primeiro cadastro); reconfigurar um MFA ja
+    # ativo exige um fluxo autenticado proprio (fora do escopo deste fix),
+    # nao esta rota pre-autenticacao.
+    if vault.get_secret(claims["tenant_id"], f"mfa:{claims['sub']}") is not None:
+        raise HTTPException(status_code=403, detail="mfa ja configurado para este usuario")
     secret = pyotp.random_base32()
-    get_vault_client().set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
+    vault.set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
     otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(name=claims["sub"], issuer_name="LORDAM CyberShield")
     return {"otpauth_url": otpauth_url}
 
