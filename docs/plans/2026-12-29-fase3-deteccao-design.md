@@ -190,7 +190,7 @@ PATCH /v1/alerts/{id} (alerts.manage)
   Center/Portal do Cliente/modelo comercial — fora de escopo desde a Fase 1.
 - `auth.token_invalid` como gatilho de regra (muito ruidoso em uso normal).
 
-## Checklist final de rastreabilidade (Task 22, Milestone M11)
+## Checklist final de rastreabilidade (Task 22, Milestone M10)
 
 Conferido após a conclusão das Tasks 1-21 de
 `docs/plans/2026-12-29-fase3-deteccao-implementacao.md`, item a item contra este design. Commits
