@@ -47,3 +47,12 @@ test('shows "Indisponível" for SIEM events when siem_unavailable is true', asyn
   render(<DashboardPage />);
   await waitFor(() => expect(screen.getByText(/indispon[íi]vel/i)).toBeInTheDocument());
 });
+
+test("shows an access-denied message on 403 instead of empty cards", async () => {
+  mockFetchOnce({ ok: false, status: 403, json: async () => ({ detail: "permissao negada" }) });
+
+  render(<DashboardPage />);
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent(/nenhum m[óo]dulo dispon[íi]vel para o seu perfil/i)
+  );
+});

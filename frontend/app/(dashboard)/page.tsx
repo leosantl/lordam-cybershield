@@ -27,12 +27,18 @@ const NOTIFICATION_STATUS_LABEL: Record<keyof NotificationCounts, string> = {
 export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [forbidden, setForbidden] = useState(false);
 
   useEffect(() => {
     async function load() {
       setLoading(true);
+      setForbidden(false);
       try {
         const res = await fetch("/api/dashboard/summary");
+        if (res.status === 403) {
+          setForbidden(true);
+          return;
+        }
         if (res.ok) {
           setSummary(await res.json());
         }
@@ -52,9 +58,15 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      {loading && <p className="text-sm text-ink-500">Carregando resumo...</p>}
+      {forbidden && (
+        <p role="alert" className="rounded-md border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+          Nenhum módulo disponível para o seu perfil.
+        </p>
+      )}
 
-      {!loading && summary && (
+      {!forbidden && loading && <p className="text-sm text-ink-500">Carregando resumo...</p>}
+
+      {!forbidden && !loading && summary && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <section className="rounded-lg border border-surface-border bg-surface p-4">
             <h2 className="text-sm font-medium uppercase tracking-wide text-ink-600">
