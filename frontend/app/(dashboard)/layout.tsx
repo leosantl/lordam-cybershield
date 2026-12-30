@@ -46,6 +46,15 @@ export default function DashboardLayout({
             </a>
           )}
 
+          {(role === "administrador" || role === "analista") && (
+            <a
+              href="/alertas"
+              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            >
+              Alertas
+            </a>
+          )}
+
           {role === "administrador" && (
             <a
               href="/users"
