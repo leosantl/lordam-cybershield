@@ -80,3 +80,60 @@ Se a chamada retornar 403, a página mostra "Nenhum módulo disponível para o s
 - Permissão `dashboard.view` dedicada — reaproveita `audit.read`.
 - Cache/materialização do resumo via job periódico — consulta sempre ao vivo.
 - Exportação (PDF/CSV) do resumo.
+
+## 7. Checklist final de rastreabilidade (pós-implementação)
+
+Confirmação, item a item, de que cada decisão de design deste documento tem uma Task correspondente em `docs/plans/2026-12-30-fase5-dashboard-implementacao.md` (commits na branch `feat/fase5-dashboard`), e de que nenhum item do YAGNI (Seção 6) foi implementado.
+
+### Seção 2 — Decisões confirmadas com o usuário
+
+| Decisão | Task(s) | Commit(s) |
+|---|---|---|
+| Direção estratégica: aprofundar a espinha dorsal atual, sem abrir fronteiras novas (EDR/NDR/SOAR/IA/etc.) | Todas as Tasks 1-12 — nenhuma introduz capacidade fora de alertas/SIEM/notificações já existentes das Fases 2-4 | `41c5de4`..`6c53fbb` |
+| Dados exibidos: alertas + eventos SIEM + notificações + postura geral, combinados num único resumo | Task 3 (alertas), Task 4 (notificações), Task 5 (eventos SIEM), Task 9 (três cards combinados na mesma página) | `328da14`, `ed5388a`, `5e9a99d`, `c68ebcd` |
+| Audiência: todo usuário autenticado *deveria* ver, resolvido para exigir `audit.read` | Task 2 (RBAC no endpoint), Task 11 (mensagem de acesso negado em 403), Task 12 (item de nav visível para todo papel, inclusive `cliente`) | `ab6f6c4`, `bc302fa`, `6c53fbb` |
+| Visualização: números e tabelas simples, sem biblioteca de gráficos nova | Task 9 (cards de números simples) — confirmado também na checagem de YAGNI abaixo | `c68ebcd` |
+| Período: últimas 24h, fixo, sem seletor configurável | Task 3, Task 4, Task 5 (janela `created_at >= agora-24h` fixa em cada agregação) | `328da14`, `ed5388a`, `5e9a99d` |
+| Rota: substitui `/`, dentro do layout `(dashboard)` já existente | Task 9 (`app/page.tsx` removido, `app/(dashboard)/page.tsx` criado), Task 12 (nav aponta para `/`) | `c68ebcd`, `6c53fbb` |
+| Arquitetura do endpoint: único endpoint com degradação parcial (não três endpoints, não job periódico) | Task 2 (esqueleto único), Task 5 (agregação SIEM), Task 6 (degradação parcial) | `ab6f6c4`, `5e9a99d`, `c7ef9f5` |
+| Escopo cross-tenant: fora de escopo desta fase | Task 7 (teste de isolamento bloqueante confirma que o escopo permanece por tenant, sem visão consolidada) | `f5c7b4c` |
+
+### Seção 3 — Conflito de RBAC descoberto e resolvido
+
+| Decisão | Task(s) | Commit(s) |
+|---|---|---|
+| Dashboard exige `audit.read` (mesma regra de `GET /v1/alerts`/`GET /v1/siem/events`); `administrador`/`analista` veem; `cliente` recebe 403; nenhuma permissão nova criada | Task 2 (`require_permission("audit.read")` no router novo), Task 11 (403 vira mensagem de acesso negado no frontend, não cards vazios), Task 12 (nav incondicional por papel — a página, não a navegação, decide o 403) | `ab6f6c4`, `bc302fa`, `6c53fbb` |
+
+Confirmado por inspeção de `backend/app/core/rbac.py`: `"cliente": set()` permanece inalterado, nenhuma permissão `dashboard.view` ou equivalente foi adicionada a nenhum papel.
+
+### Seção 4 — Arquitetura
+
+| Decisão de arquitetura | Task(s) | Commit(s) |
+|---|---|---|
+| Schemas `AlertCounts`, `NotificationCounts`, `DashboardSummaryOut` | Task 1 | `41c5de4` |
+| Endpoint `GET /v1/dashboard/summary`, router novo `backend/app/api/v1/dashboard.py`, protegido por `require_permission("audit.read")` | Task 2 | `ab6f6c4` |
+| Alertas por status (Postgres, janela 24h) | Task 3 | `328da14` |
+| Notificações por status (Postgres, janela 24h) | Task 4 | `ed5388a` |
+| Eventos SIEM via `search_tenant_events(limit=0)`, só o `total` | Task 5 | `5e9a99d` |
+| Degradação parcial (`siem_unavailable=True`, `siem_event_count=None`) quando o OpenSearch está indisponível | Task 6 | `c7ef9f5` |
+| Isolamento multi-tenant via RLS (sem filtro explícito de `tenant_id` no código do endpoint) | Task 7 (teste bloqueante) | `f5c7b4c` |
+| Frontend: proxy BFF `frontend/app/api/dashboard/summary/route.ts` | Task 8 | `78161ee` |
+| Frontend: `app/page.tsx` vira `app/(dashboard)/page.tsx`, client component, três cards de números simples | Task 9 | `c68ebcd` |
+| Card "Eventos SIEM (24h)" mostra "Indisponível" quando `siem_unavailable=true` | Task 10 | `5127414` |
+| Mensagem de acesso negado em 403 (em vez de cards vazios) | Task 11 | `bc302fa` |
+| Item de nav "Visão geral" no layout `(dashboard)`, apontando para `/` | Task 12 | `6c53fbb` |
+
+### Premissa sobre não precisar de migração/role Postgres nova
+
+Confirmado: nenhuma Task desta fase adiciona migração Alembic nova nem role Postgres nova. A premissa está documentada e justificada na Seção 0 ("Premissas e decisões de implementação") de `docs/plans/2026-12-30-fase5-dashboard-implementacao.md` — `get_db` (`app/database.py`) já seta `app.current_tenant_id` a partir da sessão autenticada antes do endpoint rodar, mesmo padrão de `GET /v1/alerts`/`GET /v1/siem/events`, sem o problema de "ovo e galinha" que motivou `lordam_login_lookup`/`lordam_api_key_lookup`/`lordam_retention_lookup`/`lordam_tenant_lookup` nas fases anteriores. Verificado por inspeção: nenhum arquivo novo em `backend/alembic/versions/` foi introduzido por esta fase.
+
+### Seção 6 — YAGNI: nenhum item implementado
+
+| Item fora de escopo | Confirmação |
+|---|---|
+| Seletor de período (24h/7d/30d) | Não implementado — janela fixa em 24h em todas as agregações (Tasks 3-5), sem nenhum parâmetro de período no endpoint ou na UI |
+| Biblioteca de gráficos / tendência visual | Não implementado — `frontend/package.json` não ganhou nenhuma dependência de gráficos; Task 9 usa só números simples em cards |
+| Vista consolidada cross-tenant para o operador | Não implementado — Task 7 confirma que o resumo permanece por tenant; nenhum conceito de "superadmin" foi introduzido |
+| Permissão `dashboard.view` dedicada | Não implementado — Task 2 reaproveita `audit.read`; `backend/app/core/rbac.py` não ganhou permissão nova |
+| Cache/materialização via job periódico | Não implementado — cada chamada ao endpoint recalcula a janela de 24h ao vivo (Seção 0 do plano de implementação) |
+| Exportação (PDF/CSV) do resumo | Não implementado — nenhuma rota ou dependência de exportação foi adicionada |
