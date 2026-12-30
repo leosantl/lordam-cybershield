@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.detection_rules import DETECTION_RULES, DetectionRule
 from app.models.alert import Alert
+from app.services.tenant_lookup_service import list_active_tenant_ids
 
 logger = logging.getLogger("lordam.detection")
 
@@ -48,3 +49,17 @@ async def evaluate_rule_for_tenant(session: AsyncSession, *, tenant_id: str, rul
 async def run_detection_for_tenant(session: AsyncSession, *, tenant_id: str) -> None:
     for rule in DETECTION_RULES:
         await evaluate_rule_for_tenant(session, tenant_id=tenant_id, rule=rule)
+
+
+async def run_detection_for_all_tenants(session: AsyncSession) -> int:
+    processed = 0
+    for tenant_id in await list_active_tenant_ids():
+        try:
+            await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": tenant_id})
+            await run_detection_for_tenant(session, tenant_id=tenant_id)
+            await session.commit()
+            processed += 1
+        except Exception:
+            logger.exception("falha ao avaliar regras de deteccao para tenant %s", tenant_id)
+            await session.rollback()
+    return processed
