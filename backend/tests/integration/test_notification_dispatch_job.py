@@ -118,3 +118,27 @@ async def test_dispatch_marks_falhou_definitivo_after_third_failure(monkeypatch)
         await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
         await mod.dispatch_pending_notifications_for_tenant(session, tenant_id=str(tid))
         send_mock_2.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_dispatch_skips_notification_retried_too_recently(monkeypatch):
+    import app.jobs.notification_dispatch_job as mod
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "NotifDisp4")
+        alert_id = await _create_alert(session, tid)
+        recent = datetime.now(timezone.utc) - timedelta(minutes=1)
+        notif_id = await _create_notification(session, tid, alert_id, status="falhou", retry_count=1,
+                                                last_attempt_at=recent)
+
+        send_mock = Mock()
+        monkeypatch.setattr(mod, "send_email", send_mock)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await mod.dispatch_pending_notifications_for_tenant(session, tenant_id=str(tid))
+        await session.commit()
+
+        send_mock.assert_not_called()
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        row = (await session.execute(select(Notification).where(Notification.id == notif_id))).scalar_one()
+        assert row.retry_count == 1  # inalterado -- ainda dentro da janela de 5 minutos
