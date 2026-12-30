@@ -17,6 +17,7 @@ from app.core.rbac import require_permission
 from app.database import get_db
 from app.models.alert import Alert
 from app.schemas.alert import AlertOut, AlertsResponse, AlertUpdate
+from app.services.notification_service import enqueue_notification
 
 router = APIRouter(prefix="/v1/alerts", tags=["alerts"])
 
@@ -52,9 +53,15 @@ async def update_alert(
     if alert is None:
         raise HTTPException(status_code=404, detail="alerta nao encontrado")
 
+    status_changed = alert.status != payload.status
     alert.status = payload.status
     if payload.status == "resolvido":
         alert.resolved_at = datetime.now(timezone.utc)
         alert.resolved_by = user["user_id"]
+    if status_changed:
+        # event_type == novo status ("reconhecido"/"resolvido") -- ver
+        # design, secao "Fluxo de disparo". Sem mudanca real de status, sem
+        # enqueue (ex.: PATCH repetido com o mesmo status).
+        await enqueue_notification(db, alert=alert, event_type=payload.status)
     await db.flush()
     return _to_out(alert)
