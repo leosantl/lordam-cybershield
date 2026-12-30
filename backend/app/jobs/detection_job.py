@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.detection_rules import DetectionRule
+from app.core.detection_rules import DETECTION_RULES, DetectionRule
 from app.models.alert import Alert
 
 logger = logging.getLogger("lordam.detection")
@@ -43,3 +43,8 @@ async def evaluate_rule_for_tenant(session: AsyncSession, *, tenant_id: str, rul
     session.add(alert)
     await session.flush()
     return alert
+
+
+async def run_detection_for_tenant(session: AsyncSession, *, tenant_id: str) -> None:
+    for rule in DETECTION_RULES:
+        await evaluate_rule_for_tenant(session, tenant_id=tenant_id, rule=rule)

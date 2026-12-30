@@ -120,3 +120,29 @@ async def test_creates_new_alert_after_previous_is_resolved():
 
         assert second.id != first.id
         assert second.status == "aberto"
+
+
+@pytest.mark.asyncio
+async def test_run_detection_for_tenant_evaluates_all_fixed_rules():
+    from sqlalchemy import select
+    from app.jobs.detection_job import run_detection_for_tenant
+    from app.models.alert import Alert
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "Det5")
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 5)
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.mfa_failed", 5)
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.api_key_invalid", 2)  # abaixo do limiar
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await run_detection_for_tenant(session, tenant_id=str(tid))
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        rows = (await session.execute(select(Alert).where(Alert.tenant_id == tid))).scalars().all()
+        rule_names = {r.rule_name for r in rows}
+        assert rule_names == {"auth.login_failed.burst", "auth.mfa_failed.burst"}
