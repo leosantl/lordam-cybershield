@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.detection_rules import DetectionRule
@@ -22,9 +22,23 @@ async def evaluate_rule_for_tenant(session: AsyncSession, *, tenant_id: str, rul
     if count < rule.threshold:
         return None
 
+    now = datetime.now(timezone.utc)
+    existing = (await session.execute(
+        select(Alert).where(
+            Alert.tenant_id == tenant_id,
+            Alert.rule_name == rule.rule_name,
+            Alert.status.in_(_OPEN_STATUSES),
+        )
+    )).scalars().first()
+    if existing is not None:
+        existing.event_count = count
+        existing.last_seen = now
+        await session.flush()
+        return existing
+
     alert = Alert(
         tenant_id=tenant_id, rule_name=rule.rule_name, status="aberto", event_count=count,
-        window_minutes=rule.window_minutes, first_seen=datetime.now(timezone.utc), last_seen=datetime.now(timezone.utc),
+        window_minutes=rule.window_minutes, first_seen=now, last_seen=now,
     )
     session.add(alert)
     await session.flush()

@@ -61,3 +61,32 @@ async def test_does_not_create_alert_below_threshold():
         alert = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
 
         assert alert is None
+
+
+@pytest.mark.asyncio
+async def test_does_not_duplicate_alert_while_open():
+    from sqlalchemy import select
+    from app.jobs.detection_job import evaluate_rule_for_tenant
+    from app.models.alert import Alert
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "Det3")
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 5)
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        first = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+        await session.commit()
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await _insert_events(session, str(tid), "auth.login_failed", 2)  # total agora 7
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        second = await evaluate_rule_for_tenant(session, tenant_id=str(tid), rule=_RULE)
+        await session.commit()
+
+        assert second.id == first.id
+        assert second.event_count == 7
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        rows = (await session.execute(select(Alert).where(Alert.tenant_id == tid))).scalars().all()
+        assert len(rows) == 1
