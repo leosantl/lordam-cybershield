@@ -1,8 +1,8 @@
 from fastapi import HTTPException
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "administrador": {"tenants.manage", "users.manage", "audit.read", "apikeys.manage", "health.read", "health.write"},
-    "analista": {"audit.read", "health.read", "health.write"},
+    "administrador": {"tenants.manage", "users.manage", "audit.read", "apikeys.manage", "health.read", "health.write", "alerts.manage"},
+    "analista": {"audit.read", "health.read", "health.write", "alerts.manage"},
     "cliente": set(),
 }
 

@@ -68,6 +68,20 @@ AsyncSessionRetentionLookup = async_sessionmaker(
     engine_retention_lookup, expire_on_commit=False, class_=AsyncSession
 )
 
+# Conexao com a role minima e dedicada `lordam_tenant_lookup` (Fase 3, ver
+# alembic/versions/0018_tenant_lookup_role.py). Mesmo motivo de
+# engine_login_lookup/engine_api_key_lookup acima: o job de deteccao
+# (app/jobs/detection_job.py) precisa descobrir quais tenants estao ativos
+# ANTES de saber qual tenant_id setar em app.current_tenant_id -- e
+# `tenants` tem FORCE ROW LEVEL SECURITY (0011). lordam_tenant_lookup tem
+# BYPASSRLS mas so GRANT SELECT em (id, is_active) -- nada mais.
+engine_tenant_lookup = create_async_engine(
+    get_settings().database_url_tenant_lookup, poolclass=NullPool
+)
+AsyncSessionTenantLookup = async_sessionmaker(
+    engine_tenant_lookup, expire_on_commit=False, class_=AsyncSession
+)
+
 
 async def check_db_connection() -> None:
     async with engine_app.connect() as conn:

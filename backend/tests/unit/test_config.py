@@ -44,3 +44,18 @@ def test_settings_has_opensearch_defaults(monkeypatch):
         # pelo CI) isso derruba com ValueError (Fernet key invalida) todo
         # teste/fixture subsequente que chama get_vault_client().
         get_settings.cache_clear()
+
+def test_settings_has_tenant_lookup_url_field(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL_APP", "postgresql+asyncpg://u:p@localhost/db")
+    monkeypatch.setenv("JWT_SECRET", "s3cr3t")
+    monkeypatch.setenv("VAULT_MASTER_KEY", "k")
+    monkeypatch.setenv("DATABASE_URL_TENANT_LOOKUP", "postgresql+asyncpg://x:y@localhost/db")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.database_url_tenant_lookup == "postgresql+asyncpg://x:y@localhost/db"
+    finally:
+        # Ver finally de test_settings_reads_env/test_settings_has_opensearch_defaults
+        # acima: sem isso, o Settings cacheado com VAULT_MASTER_KEY="k"
+        # (invalido) corrompe get_settings() para o resto do processo pytest.
+        get_settings.cache_clear()

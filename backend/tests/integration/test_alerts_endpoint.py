@@ -1,0 +1,79 @@
+# backend/tests/integration/test_alerts_endpoint.py
+from datetime import datetime, timezone
+
+import pytest
+from sqlalchemy import text
+
+from app.database import AsyncSessionLocal
+from app.models.alert import Alert
+
+
+async def _insert_alert(tenant_id, *, rule_name="auth.login_failed.burst", status="aberto", event_count=5):
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_id)})
+        alert = Alert(tenant_id=tenant_id, rule_name=rule_name, status=status,
+                      event_count=event_count, window_minutes=10, first_seen=now, last_seen=now)
+        session.add(alert)
+        await session.commit()
+        return str(alert.id)
+
+
+def test_requires_audit_read_permission(client_tenant_a_as_cliente):
+    resp = client_tenant_a_as_cliente.get("/v1/alerts")
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_sees_own_tenant_alerts(client_tenant_a, tenant_a):
+    await _insert_alert(tenant_a.id)
+
+    resp = client_tenant_a.get("/v1/alerts")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] >= 1
+    assert any(a["rule_name"] == "auth.login_failed.burst" for a in body["items"])
+
+
+@pytest.mark.asyncio
+async def test_analista_can_also_list_alerts(client_tenant_a_as_analista, tenant_a):
+    await _insert_alert(tenant_a.id)
+    resp = client_tenant_a_as_analista.get("/v1/alerts")
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_administrador_can_acknowledge_and_resolve_own_tenant_alert(client_tenant_a, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+
+    ack_resp = client_tenant_a.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert ack_resp.status_code == 200
+    assert ack_resp.json()["status"] == "reconhecido"
+
+    resolve_resp = client_tenant_a.patch(f"/v1/alerts/{alert_id}", json={"status": "resolvido"})
+    assert resolve_resp.status_code == 200
+    body = resolve_resp.json()
+    assert body["status"] == "resolvido"
+    assert body["resolved_at"] is not None
+    assert body["resolved_by"] is not None
+
+
+@pytest.mark.asyncio
+async def test_analista_can_also_update_alert_status(client_tenant_a_as_analista, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+    resp = client_tenant_a_as_analista.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_cliente_cannot_update_alert_status(client_tenant_a_as_cliente, tenant_a):
+    alert_id = await _insert_alert(tenant_a.id)
+    resp = client_tenant_a_as_cliente.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_updating_another_tenants_alert_returns_404_not_403(client_tenant_a, client_tenant_b, tenant_b):
+    alert_id = await _insert_alert(tenant_b.id)
+    resp = client_tenant_a.patch(f"/v1/alerts/{alert_id}", json={"status": "reconhecido"})
+    assert resp.status_code == 404
