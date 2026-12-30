@@ -29,6 +29,7 @@ def _to_out(a: Alert, *, last_notification_status: str | None = None) -> AlertOu
         created_at=a.created_at, resolved_at=a.resolved_at,
         resolved_by=str(a.resolved_by) if a.resolved_by else None,
         last_notification_status=last_notification_status,
+        subject_id=a.subject_id,
     )
 
 

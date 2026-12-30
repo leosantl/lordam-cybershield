@@ -16,6 +16,11 @@ class Alert(Base, UUIDPKMixin):
     window_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # SOAR (ver app/core/detection_rules.py, campo subject_path): NULL para
+    # as regras de limiar por tenant inteiro (comportamento original, sem
+    # mudanca). Setado quando a regra e avaliada por entidade -- id do
+    # usuario ou da api key a que este alerta especifico se refere.
+    subject_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # server_default espelha o server_default=now() da migracao (0017): sem
     # ele aqui, o SQLAlchemy ORM envia NULL explicito para esta coluna
     # NOT NULL quando o caller nao define created_at manualmente (mesmo

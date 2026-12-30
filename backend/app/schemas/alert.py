@@ -17,6 +17,10 @@ class AlertOut(BaseModel):
     resolved_at: datetime | None = None
     resolved_by: str | None = None
     last_notification_status: str | None = None
+    # SOAR (ver app/core/detection_rules.py): id do usuario/api key a que
+    # este alerta se refere, quando a regra que o gerou e avaliada por
+    # entidade. None para as regras de limiar por tenant inteiro.
+    subject_id: str | None = None
 
 
 class AlertsResponse(BaseModel):
