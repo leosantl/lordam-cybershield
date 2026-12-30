@@ -65,7 +65,11 @@ async def test_mfa_verify_wrong_code_records_security_event(logged_in_with_mfa_s
             {"t": logged_in_with_mfa_secret["tenant_id"]},
         )
         row = (await session.execute(
-            text("SELECT event_type FROM security_events WHERE tenant_id = :t AND event_type = 'auth.mfa_failed'"),
+            text("SELECT event_type, detail FROM security_events WHERE tenant_id = :t AND event_type = 'auth.mfa_failed'"),
             {"t": logged_in_with_mfa_secret["tenant_id"]},
         )).first()
         assert row is not None
+        # SOAR (ver app/core/soar_actions.py): o user_id precisa estar no
+        # detail para a regra auth.mfa_failed.burst_per_user conseguir
+        # agrupar por usuario e suspender o alvo certo.
+        assert row.detail["user_id"] == logged_in_with_mfa_secret["id"]

@@ -48,9 +48,62 @@ async def evaluate_rule_for_tenant(session: AsyncSession, *, tenant_id: str, rul
     return alert
 
 
+async def evaluate_rule_for_tenant_per_subject(session: AsyncSession, *, tenant_id: str, rule: DetectionRule) -> list[Alert]:
+    # SOAR (ver app/core/detection_rules.py, campo subject_path): mesma
+    # logica de evaluate_rule_for_tenant acima, so que agrupada por
+    # detail->>subject_path em vez de por tenant inteiro -- cada entidade
+    # (usuario, api key) que sozinha atinge o limiar vira seu proprio
+    # Alert, com acao (rule.action) disparada uma unica vez, na criacao.
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=rule.window_minutes)
+    rows = (await session.execute(
+        text(
+            "SELECT detail->>:path AS subject_id, count(*) AS c "
+            "FROM security_events "
+            "WHERE tenant_id = :t AND event_type = :e AND created_at > :cutoff "
+            "AND detail->>:path IS NOT NULL "
+            "GROUP BY detail->>:path "
+            "HAVING count(*) >= :threshold"
+        ),
+        {"path": rule.subject_path, "t": tenant_id, "e": rule.event_type, "cutoff": cutoff, "threshold": rule.threshold},
+    )).all()
+
+    now = datetime.now(timezone.utc)
+    alerts: list[Alert] = []
+    for subject_id, count in rows:
+        existing = (await session.execute(
+            select(Alert).where(
+                Alert.tenant_id == tenant_id,
+                Alert.rule_name == rule.rule_name,
+                Alert.subject_id == subject_id,
+                Alert.status.in_(_OPEN_STATUSES),
+            )
+        )).scalars().first()
+        if existing is not None:
+            existing.event_count = count
+            existing.last_seen = now
+            await session.flush()
+            alerts.append(existing)
+            continue
+
+        alert = Alert(
+            tenant_id=tenant_id, rule_name=rule.rule_name, status="aberto", event_count=count,
+            window_minutes=rule.window_minutes, first_seen=now, last_seen=now, subject_id=subject_id,
+        )
+        session.add(alert)
+        await session.flush()
+        await enqueue_notification(session, alert=alert, event_type="criado")
+        if rule.action is not None:
+            await rule.action(session, tenant_id=tenant_id, subject_id=subject_id)
+        alerts.append(alert)
+    return alerts
+
+
 async def run_detection_for_tenant(session: AsyncSession, *, tenant_id: str) -> None:
     for rule in DETECTION_RULES:
-        await evaluate_rule_for_tenant(session, tenant_id=tenant_id, rule=rule)
+        if rule.subject_path is None:
+            await evaluate_rule_for_tenant(session, tenant_id=tenant_id, rule=rule)
+        else:
+            await evaluate_rule_for_tenant_per_subject(session, tenant_id=tenant_id, rule=rule)
 
 
 async def run_detection_for_all_tenants(session: AsyncSession) -> int:

@@ -166,7 +166,10 @@ async def mfa_verify(payload: MfaVerifyRequest):
     if not secret or not pyotp.TOTP(secret).verify(payload.totp_code, valid_window=1):
         # claims["tenant_id"] veio de um challenge token assinado por nos
         # mesmos (decode_access_token ja validou a assinatura) -- confiavel.
-        await record_security_event_best_effort(tenant_id=claims["tenant_id"], event_type="auth.mfa_failed")
+        await record_security_event_best_effort(
+            tenant_id=claims["tenant_id"], event_type="auth.mfa_failed",
+            detail={"user_id": claims["sub"]},
+        )
         raise HTTPException(status_code=401, detail="codigo mfa invalido")
     async with AsyncSessionLocal() as session:
         # Ver cabecalho deste arquivo: "SET LOCAL ... = :t" nao aceita bind
