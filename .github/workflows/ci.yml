@@ -181,6 +181,54 @@ jobs:
       - name: Testes de isolamento multi-tenant (bloqueante)
         run: cd backend && pytest tests/isolation -v
 
+  vault-backend:
+    # Achado da auditoria: VaultClient (segredos de MFA) era um unico
+    # arquivo Fernet local, documentado desde a Fase 1 como "stopgap".
+    # Agora existe tambem um backend real (HashiCorp Vault, KV v2, ver
+    # backend/app/services/vault_client.py::HashiCorpVaultClient) -- este
+    # job prova que ele funciona de verdade (nao mock) contra uma
+    # instancia real em modo dev, do mesmo jeito que o job `test` acima
+    # prova Postgres/OpenSearch reais. O backend "file" (default, usado em
+    # todos os outros jobs e em producao ate que se opte por "hashicorp")
+    # nao depende deste servico.
+    runs-on: ubuntu-latest
+    needs: lint
+    services:
+      vault:
+        image: hashicorp/vault:1.19
+        env:
+          VAULT_DEV_ROOT_TOKEN_ID: ci_vault_token
+          VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+        ports: ["8200:8200"]
+        options: >-
+          --cap-add=IPC_LOCK
+          --health-cmd "wget -qO- http://localhost:8200/v1/sys/health?standbyok=true"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      VAULT_ADDR: http://localhost:8200
+      VAULT_TOKEN: ci_vault_token
+      # Settings() exige todas essas vars no import de app.main (via
+      # app/database.py, que cria um engine por role de lookup no import
+      # do modulo) mesmo este job nao usando banco nenhum -- confirmado
+      # empiricamente que falta de qualquer uma quebra a colecao dos
+      # testes com ArgumentError ("Could not parse SQLAlchemy URL from
+      # string ''"). Valores nao usados de fato, so para passar por essa
+      # validacao -- mesmo padrao do job `isolation` acima.
+      DATABASE_URL_APP: postgresql+asyncpg://irrelevante:irrelevante@localhost/irrelevante
+      DATABASE_URL_LOGIN_LOOKUP: postgresql+asyncpg://irrelevante:irrelevante@localhost/irrelevante
+      DATABASE_URL_API_KEY_LOOKUP: postgresql+asyncpg://irrelevante:irrelevante@localhost/irrelevante
+      DATABASE_URL_RETENTION_LOOKUP: postgresql+asyncpg://irrelevante:irrelevante@localhost/irrelevante
+      DATABASE_URL_TENANT_LOOKUP: postgresql+asyncpg://irrelevante:irrelevante@localhost/irrelevante
+      JWT_SECRET: ci_secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Gerar VAULT_MASTER_KEY (nunca fixo em texto no workflow)
+        run: python -c "from cryptography.fernet import Fernet; print('VAULT_MASTER_KEY=' + Fernet.generate_key().decode())" >> "$GITHUB_ENV"
+      - run: cd backend && pytest tests/isolation/test_hashicorp_vault_client.py -v
+
   build:
     runs-on: ubuntu-latest
     needs: [test, isolation, dependency-scan, secret-scan]

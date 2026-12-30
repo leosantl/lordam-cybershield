@@ -41,5 +41,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+  # Fix pos-auditoria de arquitetura: cofre de segredos real (opcional),
+  # em vez do unico arquivo Fernet local que era o default desde a Fase 1
+  # (ver backend/app/services/vault_client.py). Modo dev (token fixo,
+  # em memoria, nunca usar em producao de verdade) -- so para
+  # desenvolvimento local e CI, igual ao OpenSearch acima.
+  vault:
+    image: hashicorp/vault:1.19
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_DEV_ROOT_TOKEN:-change_me_in_env}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports:
+      - "8200:8200"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8200/v1/sys/health?standbyok=true"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 volumes:
   lordam_db_data:

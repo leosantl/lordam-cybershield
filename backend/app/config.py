@@ -63,6 +63,17 @@ class Settings(BaseSettings):
     jwt_access_token_minutes: int = 15
     vault_master_key: str
     vault_storage_path: str = "./vault_storage.enc"
+    # Fix pos-auditoria de arquitetura: o cofre de segredos (MFA TOTP, ver
+    # app/services/vault_client.py) era um unico arquivo Fernet local desde
+    # a Fase 1, documentado desde entao como "stopgap". "file" preserva
+    # esse comportamento (default, nao quebra nenhum ambiente existente);
+    # "hashicorp" usa um HashiCorp Vault real via API KV v2 (vault_addr/
+    # vault_token/vault_mount_point abaixo), a opcao recomendada para
+    # producao.
+    vault_backend: str = "file"
+    vault_addr: str = "http://localhost:8200"
+    vault_token: str = ""
+    vault_mount_point: str = "secret"
     environment: str = "development"
 
 @lru_cache
