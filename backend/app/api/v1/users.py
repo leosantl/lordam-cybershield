@@ -16,6 +16,11 @@ router = APIRouter(prefix="/v1/users", tags=["users"])
 
 @router.get("", response_model=list[UserOut])
 async def list_users(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    # Fix pos-auditoria de seguranca: faltava esta checagem (achado ALTO-2)
+    # -- sem ela, qualquer membro autenticado do tenant, inclusive o papel
+    # "cliente", conseguia enumerar e-mails/IDs de todos os usuarios do
+    # tenant. Mesma permissao ja exigida por POST /v1/users.
+    require_permission("users.manage")(user)
     rows = (await db.execute(select(User))).scalars().all()  # RLS restringe ao tenant da sessao
     return [UserOut(id=str(r.id), email=r.email, tenant_id=str(r.tenant_id)) for r in rows]
 

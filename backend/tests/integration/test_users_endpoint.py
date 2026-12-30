@@ -13,3 +13,22 @@ def test_create_user_ignores_client_supplied_tenant_id(client_tenant_a, tenant_a
     })
     assert resp.status_code == 201
     assert resp.json()["tenant_id"] == str(tenant_a.id)
+
+
+# Fix pos-auditoria de seguranca (achado ALTO-2): faltava require_permission
+# nesta rota -- qualquer membro autenticado do tenant, inclusive o papel
+# "cliente" (permissoes vazias), conseguia enumerar e-mails/IDs de todos os
+# usuarios do tenant. Mesma permissao ja exigida por POST /v1/users.
+def test_cliente_cannot_list_users(client_tenant_a_as_cliente):
+    resp = client_tenant_a_as_cliente.get("/v1/users")
+    assert resp.status_code == 403
+
+
+def test_analista_cannot_list_users(client_tenant_a_as_analista):
+    resp = client_tenant_a_as_analista.get("/v1/users")
+    assert resp.status_code == 403
+
+
+def test_administrador_can_list_users(client_tenant_a):
+    resp = client_tenant_a.get("/v1/users")
+    assert resp.status_code == 200
