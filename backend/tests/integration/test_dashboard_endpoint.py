@@ -84,3 +84,16 @@ async def test_notification_counts_by_status_within_24h(client_tenant_a, tenant_
 
     resp = client_tenant_a.get("/v1/dashboard/summary")
     assert resp.json()["notifications"] == {"pendente": 0, "enviado": 2, "falhou": 1, "falhou_definitivo": 0}
+
+
+def test_siem_event_count_within_24h(client_tenant_a, tenant_a):
+    from app.services.opensearch_client import get_opensearch_client, index_event_sync, _tenant_index_name
+
+    now = datetime.now(timezone.utc)
+    index_event_sync(str(tenant_a.id), "security", {"event_type": "auth.login_failed", "created_at": now.isoformat()})
+    get_opensearch_client().indices.refresh(index=_tenant_index_name(str(tenant_a.id)))
+
+    resp = client_tenant_a.get("/v1/dashboard/summary")
+    body = resp.json()
+    assert body["siem_event_count"] >= 1
+    assert body["siem_unavailable"] is False
