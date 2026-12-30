@@ -1,3 +1,13 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from sqlalchemy import text
+
+from app.database import AsyncSessionLocal
+from app.models.alert import Alert
+
+
 def test_requires_audit_read_permission(client_tenant_a_as_cliente):
     resp = client_tenant_a_as_cliente.get("/v1/dashboard/summary")
     assert resp.status_code == 403
@@ -15,3 +25,40 @@ def test_administrador_sees_summary_with_default_shape(client_tenant_a):
 def test_analista_can_also_see_summary(client_tenant_a_as_analista):
     resp = client_tenant_a_as_analista.get("/v1/dashboard/summary")
     assert resp.status_code == 200
+
+
+async def _insert_alert(tenant_id, *, status="aberto"):
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_id)})
+        alert = Alert(tenant_id=tenant_id, rule_name="auth.login_failed.burst", status=status,
+                      event_count=5, window_minutes=10, first_seen=now, last_seen=now)
+        session.add(alert)
+        await session.commit()
+        return str(alert.id)
+
+
+@pytest.mark.asyncio
+async def test_alert_counts_by_status_within_24h(client_tenant_a, tenant_a):
+    await _insert_alert(tenant_a.id, status="aberto")
+    await _insert_alert(tenant_a.id, status="aberto")
+    await _insert_alert(tenant_a.id, status="resolvido")
+
+    resp = client_tenant_a.get("/v1/dashboard/summary")
+    assert resp.status_code == 200
+    assert resp.json()["alerts"] == {"aberto": 2, "reconhecido": 0, "resolvido": 1}
+
+
+@pytest.mark.asyncio
+async def test_alert_counts_exclude_alerts_older_than_24h(client_tenant_a, tenant_a):
+    old_id = await _insert_alert(tenant_a.id, status="aberto")
+    async with AsyncSessionLocal() as session:
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_a.id)})
+        await session.execute(
+            text("UPDATE alerts SET created_at = :old WHERE id = :id"),
+            {"old": datetime.now(timezone.utc) - timedelta(hours=25), "id": uuid.UUID(old_id)},
+        )
+        await session.commit()
+
+    resp = client_tenant_a.get("/v1/dashboard/summary")
+    assert resp.json()["alerts"] == {"aberto": 0, "reconhecido": 0, "resolvido": 0}
