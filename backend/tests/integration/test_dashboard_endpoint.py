@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.database import AsyncSessionLocal
 from app.models.alert import Alert
+from app.models.notification import Notification
 
 
 def test_requires_audit_read_permission(client_tenant_a_as_cliente):
@@ -62,9 +63,6 @@ async def test_alert_counts_exclude_alerts_older_than_24h(client_tenant_a, tenan
 
     resp = client_tenant_a.get("/v1/dashboard/summary")
     assert resp.json()["alerts"] == {"aberto": 0, "reconhecido": 0, "resolvido": 0}
-
-
-from app.models.notification import Notification
 
 
 async def _insert_notification(tenant_id, alert_id, *, status="enviado"):
