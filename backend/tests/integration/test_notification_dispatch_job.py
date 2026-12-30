@@ -1,0 +1,63 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+
+import pytest
+from sqlalchemy import select, text
+
+from app.database import AsyncSessionLocal
+from app.models.alert import Alert
+from app.models.notification import Notification
+from app.models.tenant import Tenant
+
+
+async def _create_tenant(session, name="NotifDisp"):
+    tid = uuid.uuid4()
+    await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+    session.add(Tenant(id=tid, name=name, slug=f"{name.lower()}-{tid}"))
+    await session.commit()
+    return tid
+
+
+async def _create_alert(session, tenant_id, rule_name="auth.login_failed.burst"):
+    now = datetime.now(timezone.utc)
+    await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_id)})
+    alert = Alert(tenant_id=tenant_id, rule_name=rule_name, status="aberto", event_count=5,
+                  window_minutes=10, first_seen=now, last_seen=now)
+    session.add(alert)
+    await session.commit()
+    return alert.id
+
+
+async def _create_notification(session, tenant_id, alert_id, *, status="pendente", retry_count=0,
+                                 last_attempt_at=None, event_type="criado"):
+    await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tenant_id)})
+    notif = Notification(tenant_id=tenant_id, alert_id=alert_id, recipient_email="dest@example.com",
+                          event_type=event_type, status=status, retry_count=retry_count,
+                          last_attempt_at=last_attempt_at)
+    session.add(notif)
+    await session.commit()
+    return notif.id
+
+
+@pytest.mark.asyncio
+async def test_dispatch_marks_notification_as_sent_on_success(monkeypatch):
+    import app.jobs.notification_dispatch_job as mod
+
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "NotifDisp1")
+        alert_id = await _create_alert(session, tid)
+        notif_id = await _create_notification(session, tid, alert_id)
+
+        send_mock = Mock()
+        monkeypatch.setattr(mod, "send_email", send_mock)
+
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        await mod.dispatch_pending_notifications_for_tenant(session, tenant_id=str(tid))
+        await session.commit()
+
+        send_mock.assert_called_once()
+        await session.execute(text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(tid)})
+        row = (await session.execute(select(Notification).where(Notification.id == notif_id))).scalar_one()
+        assert row.status == "enviado"
+        assert row.last_attempt_at is not None
