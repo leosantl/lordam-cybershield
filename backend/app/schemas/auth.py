@@ -12,6 +12,7 @@ class LoginRequest(BaseModel):
 
 class LoginStep1Response(BaseModel):
     mfa_required: bool
+    mfa_setup_required: bool
     mfa_challenge_token: str
 
 class MfaVerifyRequest(BaseModel):

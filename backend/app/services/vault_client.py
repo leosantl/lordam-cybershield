@@ -1,5 +1,8 @@
 # backend/app/services/vault_client.py
+import fcntl
 import json
+import os
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -24,15 +27,34 @@ class FileVaultClient:
         return json.loads(self._fernet.decrypt(self._path.read_bytes()))
 
     def _save(self, data: dict) -> None:
-        self._path.write_bytes(self._fernet.encrypt(json.dumps(data).encode()))
+        # Escrita atomica: uma queda no meio da gravacao nao pode corromper o
+        # arquivo que guarda o MFA de todos os usuarios.
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        tmp.write_bytes(self._fernet.encrypt(json.dumps(data).encode()))
+        os.replace(tmp, self._path)
+
+    @contextmanager
+    def _lock(self):
+        # O backend e o CLI de operacao (app/scripts/manage.py) sao processos
+        # diferentes gravando no mesmo arquivo.
+        with open(self._path.with_name(self._path.name + ".lock"), "w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
 
     def set_secret(self, tenant_id: str, key: str, value: str) -> None:
-        data = self._load()
-        data.setdefault(tenant_id, {})[key] = value
-        self._save(data)
+        with self._lock():
+            data = self._load()
+            data.setdefault(tenant_id, {})[key] = value
+            self._save(data)
 
     def get_secret(self, tenant_id: str, key: str) -> str | None:
         return self._load().get(tenant_id, {}).get(key)
+
+    def delete_secret(self, tenant_id: str, key: str) -> None:
+        with self._lock():
+            data = self._load()
+            if data.get(tenant_id, {}).pop(key, None) is not None:
+                self._save(data)
 
 
 class HashiCorpVaultClient:
@@ -78,6 +100,11 @@ class HashiCorpVaultClient:
 
     def get_secret(self, tenant_id: str, key: str) -> str | None:
         return self._load(tenant_id).get(key)
+
+    def delete_secret(self, tenant_id: str, key: str) -> None:
+        data = self._load(tenant_id)
+        if data.pop(key, None) is not None:
+            self._save(tenant_id, data)
 
 
 def get_vault_client():

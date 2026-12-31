@@ -27,14 +27,21 @@ import pyotp
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select, text
 
-from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
+from app.config import get_settings
+from app.core.security import (
+    MFA_CHALLENGE_PURPOSE,
+    create_access_token,
+    decode_challenge_token,
+    hash_password,
+    verify_password,
+)
 from app.core.security_events import record_security_event_best_effort
 from app.database import AsyncSessionLocal, engine_login_lookup
 from app.models.rbac import Role
-from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_role import UserRole
 from app.schemas.auth import LoginRequest, LoginStep1Response, MfaVerifyRequest, RegisterRequest, TokenResponse
+from app.services.tenant_service import create_tenant_with_admin
 from app.services.vault_client import get_vault_client
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -42,28 +49,14 @@ router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
 @router.post("/register", status_code=201)
 async def register(payload: RegisterRequest):
+    if not get_settings().registration_open:
+        raise HTTPException(status_code=403, detail="cadastro publico desativado")
     async with AsyncSessionLocal() as session:
-        tenant_id = uuid.uuid4()
-        await session.execute(
-            text("SELECT set_config('app.current_tenant_id', :t, true)"),
-            {"t": str(tenant_id)},
+        user = await create_tenant_with_admin(
+            session, tenant_name=payload.tenant_name, email=payload.email, password=payload.password
         )
-
-        tenant = Tenant(
-            id=tenant_id,
-            name=payload.tenant_name,
-            slug=f"{payload.tenant_name.lower()}-{uuid.uuid4().hex[:8]}",
-        )
-        session.add(tenant)
-        await session.flush()
-
-        admin_role = (await session.execute(select(Role).where(Role.name == "administrador"))).scalar_one()
-        user = User(tenant_id=tenant.id, email=payload.email, password_hash=hash_password(payload.password))
-        session.add(user)
-        await session.flush()
-        session.add(UserRole(tenant_id=tenant.id, user_id=user.id, role_id=admin_role.id))
         await session.commit()
-        return {"id": str(user.id), "email": user.email, "tenant_id": str(tenant.id)}
+        return {"id": str(user.id), "email": user.email, "tenant_id": str(user.tenant_id)}
 
 
 @router.post("/login", response_model=LoginStep1Response)
@@ -90,52 +83,39 @@ async def login(payload: LoginRequest, request: Request):
     # outra rota/consulta de negocio usa esta role -- e um unico SELECT,
     # com o e-mail passado como bind parameter (sem risco de injecao).
     async with engine_login_lookup.connect() as lookup_conn:
-        user = (
+        # O e-mail e unico por empresa, nao no sistema todo: o mesmo endereco
+        # pode existir em mais de uma, e a senha decide qual conta e.
+        rows = (
             await lookup_conn.execute(
                 text("SELECT id, tenant_id, password_hash, is_active FROM users WHERE email = :email"),
                 {"email": payload.email},
             )
-        ).first()
+        ).all()
 
-    # Resposta 401 generica e identica tanto para e-mail inexistente quanto
-    # para senha errada, para nao revelar quais e-mails estao cadastrados em
+    # Resposta 401 generica e identica para e-mail inexistente, senha errada
+    # e conta suspensa, para nao revelar quais e-mails estao cadastrados em
     # algum tenant (ver Observacao da Task 30 / cobertura na Task 67).
-    if not user:
-        raise HTTPException(status_code=401, detail="credenciais invalidas")
-
-    # Achado de auditoria: ate aqui, uma conta suspensa por uma acao SOAR
-    # (app/core/soar_actions.py -- burst de MFA/login falhos) conseguia
-    # completar a etapa 1 do login normalmente, pois is_active nunca era
-    # checado em lugar nenhum do fluxo de autenticacao -- a suspensao era
-    # puramente cosmetica. Mesma resposta 401 generica da linha acima (nao
-    # "conta suspensa"): ainda nao sabemos se quem está tentando é o dono
-    # legitimo da conta, entao nao ha motivo para dar a ele mais informacao
-    # do que a uma senha errada.
-    if not user.is_active:
-        raise HTTPException(status_code=401, detail="credenciais invalidas")
-
-    if not verify_password(payload.password, user.password_hash):
+    active = [r for r in rows if r.is_active]
+    user = next((r for r in active if verify_password(payload.password, r.password_hash)), None)
+    if user is None:
         # So gravamos security_event quando o tenant E conhecido (usuario
-        # encontrado) -- ver "Premissas" da Task 6 do plano. Um e-mail
-        # inexistente nao tem tenant para atribuir o evento, e gravar algo
-        # mesmo assim permitiria a um atacante inferir quais e-mails
-        # existem observando o efeito colateral.
-        await record_security_event_best_effort(
-            tenant_id=str(user.tenant_id), event_type="auth.login_failed",
-            ip_address=request.client.host if request.client else None,
-            # user_id no detail: usado pela regra SOAR por entidade
-            # auth.login_failed.burst_per_user (ver app/core/detection_rules.py
-            # e app/core/soar_actions.py) para agrupar as falhas por conta em
-            # vez de por tenant inteiro, e suspender so a conta-alvo.
-            detail={"user_id": str(user.id)},
-        )
+        # encontrado) -- ver "Premissas" da Task 6 do plano. user_id no detail
+        # alimenta a regra SOAR auth.login_failed.burst_per_user.
+        for row in active:
+            await record_security_event_best_effort(
+                tenant_id=str(row.tenant_id), event_type="auth.login_failed",
+                ip_address=request.client.host if request.client else None,
+                detail={"user_id": str(row.id)},
+            )
         raise HTTPException(status_code=401, detail="credenciais invalidas")
 
     challenge = create_access_token(
-        {"sub": str(user.id), "tenant_id": str(user.tenant_id), "purpose": "mfa_challenge"},
+        {"sub": str(user.id), "tenant_id": str(user.tenant_id), "email": payload.email,
+         "purpose": MFA_CHALLENGE_PURPOSE},
         expires_minutes=5,
     )
-    return LoginStep1Response(mfa_required=True, mfa_challenge_token=challenge)
+    enrolled = get_vault_client().get_secret(str(user.tenant_id), f"mfa:{user.id}") is not None
+    return LoginStep1Response(mfa_required=True, mfa_setup_required=not enrolled, mfa_challenge_token=challenge)
 
 
 @router.post("/mfa/setup")
@@ -146,27 +126,23 @@ async def mfa_setup(payload: dict):
     # cru, em vez do 401 que o TenantContextMiddleware (Task 26) ja devolve
     # para o mesmo tipo de falha de decodificacao.
     try:
-        claims = decode_access_token(payload["mfa_challenge_token"])
+        claims = decode_challenge_token(payload["mfa_challenge_token"])
     except Exception:
         raise HTTPException(status_code=401, detail="invalid token")
     vault = get_vault_client()
     # Fix pos-auditoria de seguranca (achado CRITICO): o mfa_challenge_token
     # so prova que o chamador sabe a senha da conta (Task 30) -- nao prova
-    # posse do segundo fator ja cadastrado. Sem este check, qualquer pessoa
-    # que descubra a senha (phishing, reuso de senha, senha fraca) conseguia
-    # completar o login sozinha: chamava este endpoint para gerar um
-    # segredo TOTP proprio, sobrescrevendo o do dono real da conta, e entao
-    # chamava /mfa/verify com o proprio codigo -- bypass completo do
-    # segundo fator, justamente no momento em que ele deveria impedir o
-    # acesso. Agora so se permite gerar um segredo novo quando nenhum ainda
-    # existe para este usuario (primeiro cadastro); reconfigurar um MFA ja
-    # ativo exige um fluxo autenticado proprio (fora do escopo deste fix),
-    # nao esta rota pre-autenticacao.
+    # posse do segundo fator. Um fator ja CONFIRMADO nunca e sobrescrito por
+    # esta rota. O segredo nasce "pendente" e so vira o definitivo quando um
+    # codigo valido e apresentado em /mfa/verify -- sem isso, fechar a tela
+    # antes de ler o QR code deixava a conta travada para sempre.
     if vault.get_secret(claims["tenant_id"], f"mfa:{claims['sub']}") is not None:
         raise HTTPException(status_code=403, detail="mfa ja configurado para este usuario")
     secret = pyotp.random_base32()
-    vault.set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
-    otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(name=claims["sub"], issuer_name="LORDAM CyberShield")
+    vault.set_secret(claims["tenant_id"], f"mfa_pending:{claims['sub']}", secret)
+    otpauth_url = pyotp.totp.TOTP(secret).provisioning_uri(
+        name=claims.get("email") or claims["sub"], issuer_name="LORDAM CyberShield"
+    )
     return {"otpauth_url": otpauth_url}
 
 
@@ -175,10 +151,14 @@ async def mfa_verify(payload: MfaVerifyRequest):
     # Mesmo fix de 401-vs-500 aplicado acima em mfa_setup -- ver comentario
     # la para o motivo.
     try:
-        claims = decode_access_token(payload.mfa_challenge_token)
+        claims = decode_challenge_token(payload.mfa_challenge_token)
     except Exception:
         raise HTTPException(status_code=401, detail="invalid token")
-    secret = get_vault_client().get_secret(claims["tenant_id"], f"mfa:{claims['sub']}")
+    vault = get_vault_client()
+    secret = vault.get_secret(claims["tenant_id"], f"mfa:{claims['sub']}")
+    enrolling = secret is None
+    if enrolling:
+        secret = vault.get_secret(claims["tenant_id"], f"mfa_pending:{claims['sub']}")
     if not secret or not pyotp.TOTP(secret).verify(payload.totp_code, valid_window=1):
         # claims["tenant_id"] veio de um challenge token assinado por nos
         # mesmos (decode_access_token ja validou a assinatura) -- confiavel.
@@ -208,6 +188,9 @@ async def mfa_verify(payload: MfaVerifyRequest):
         )).first()
         if user_row is None or not user_row.is_active:
             raise HTTPException(status_code=403, detail="conta suspensa")
+        if enrolling:
+            vault.set_secret(claims["tenant_id"], f"mfa:{claims['sub']}", secret)
+            vault.delete_secret(claims["tenant_id"], f"mfa_pending:{claims['sub']}")
         role_row = (await session.execute(
             select(Role.name).join(UserRole, UserRole.role_id == Role.id)
             .where(UserRole.user_id == claims["sub"])
