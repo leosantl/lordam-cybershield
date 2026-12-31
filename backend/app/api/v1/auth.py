@@ -21,7 +21,6 @@
 #    dura ate o commit/rollback), entao os inserts seguintes de User e
 #    UserRole (cujo tenant_id = tenant.id) tambem satisfazem a mesma policy
 #    nas tabelas users/user_roles sem precisar de nenhum ajuste adicional.
-import uuid
 
 import pyotp
 from fastapi import APIRouter, HTTPException, Request
@@ -32,7 +31,6 @@ from app.core.security import (
     MFA_CHALLENGE_PURPOSE,
     create_access_token,
     decode_challenge_token,
-    hash_password,
     verify_password,
 )
 from app.core.security_events import record_security_event_best_effort
