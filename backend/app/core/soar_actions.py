@@ -48,6 +48,24 @@ async def suspend_user_on_mfa_burst(session: AsyncSession, *, tenant_id: str, su
     )
 
 
+async def suspend_user_on_login_failed_burst(session: AsyncSession, *, tenant_id: str, subject_id: str) -> None:
+    user = (await session.execute(
+        select(User).where(User.id == subject_id, User.tenant_id == tenant_id)
+    )).scalar_one_or_none()
+    if user is None or not user.is_active:
+        return
+    user.is_active = False
+    await session.flush()
+    await write_security_event(
+        session, tenant_id=tenant_id, event_type="soar.user_suspended",
+        detail={"user_id": subject_id, "trigger_rule": "auth.login_failed.burst_per_user"},
+    )
+    await send_slack_alert(
+        f"🚨 SOAR: usuário `{subject_id}` suspenso automaticamente no tenant `{tenant_id}` "
+        f"(5 tentativas de login com senha incorreta em 10 minutos)."
+    )
+
+
 async def revoke_api_key_on_invalid_burst(session: AsyncSession, *, tenant_id: str, subject_id: str) -> None:
     key = (await session.execute(
         select(ApiKey).where(ApiKey.id == subject_id, ApiKey.tenant_id == tenant_id)

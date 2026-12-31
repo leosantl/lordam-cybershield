@@ -8,10 +8,11 @@
 # de seguranca da Task 30 (nao vazar quais e-mails existem).
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.database import AsyncSessionLocal
 from app.main import app
+from app.models.user import User
 
 
 def test_login_step1_requires_mfa(registered_user):
@@ -75,3 +76,26 @@ async def test_login_unknown_email_never_records_security_event():
     resp = client.post("/v1/auth/login", json={"email": "nao-existe@example.com", "password": "whatever"})
     assert resp.status_code == 401
     # Sem tenant conhecido, nada e gravado -- ver "Premissas" do plano.
+
+
+# Achado de auditoria (ver comentario em app/api/v1/auth.py::login): is_active
+# nunca era checado no fluxo de login, entao a suspensao feita pelas acoes
+# SOAR (app/core/soar_actions.py) nao bloqueava nada de verdade. Teste abaixo
+# cobre o fix -- mesma resposta 401 generica da senha errada, mesmo com a
+# senha CORRETA, para nao abrir um novo canal de enumeracao.
+@pytest.mark.asyncio
+async def test_login_suspended_account_rejected_even_with_correct_password(registered_user):
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": registered_user["tenant_id"]}
+        )
+        user = (await session.execute(select(User).where(User.id == registered_user["id"]))).scalar_one()
+        user.is_active = False
+        await session.commit()
+
+    client = TestClient(app)
+    resp = client.post(
+        "/v1/auth/login", json={"email": registered_user["email"], "password": "Secret123!"}
+    )
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "credenciais invalidas"

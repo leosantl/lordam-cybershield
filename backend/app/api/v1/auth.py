@@ -92,7 +92,7 @@ async def login(payload: LoginRequest, request: Request):
     async with engine_login_lookup.connect() as lookup_conn:
         user = (
             await lookup_conn.execute(
-                text("SELECT id, tenant_id, password_hash FROM users WHERE email = :email"),
+                text("SELECT id, tenant_id, password_hash, is_active FROM users WHERE email = :email"),
                 {"email": payload.email},
             )
         ).first()
@@ -101,6 +101,17 @@ async def login(payload: LoginRequest, request: Request):
     # para senha errada, para nao revelar quais e-mails estao cadastrados em
     # algum tenant (ver Observacao da Task 30 / cobertura na Task 67).
     if not user:
+        raise HTTPException(status_code=401, detail="credenciais invalidas")
+
+    # Achado de auditoria: ate aqui, uma conta suspensa por uma acao SOAR
+    # (app/core/soar_actions.py -- burst de MFA/login falhos) conseguia
+    # completar a etapa 1 do login normalmente, pois is_active nunca era
+    # checado em lugar nenhum do fluxo de autenticacao -- a suspensao era
+    # puramente cosmetica. Mesma resposta 401 generica da linha acima (nao
+    # "conta suspensa"): ainda nao sabemos se quem está tentando é o dono
+    # legitimo da conta, entao nao ha motivo para dar a ele mais informacao
+    # do que a uma senha errada.
+    if not user.is_active:
         raise HTTPException(status_code=401, detail="credenciais invalidas")
 
     if not verify_password(payload.password, user.password_hash):
@@ -112,6 +123,11 @@ async def login(payload: LoginRequest, request: Request):
         await record_security_event_best_effort(
             tenant_id=str(user.tenant_id), event_type="auth.login_failed",
             ip_address=request.client.host if request.client else None,
+            # user_id no detail: usado pela regra SOAR por entidade
+            # auth.login_failed.burst_per_user (ver app/core/detection_rules.py
+            # e app/core/soar_actions.py) para agrupar as falhas por conta em
+            # vez de por tenant inteiro, e suspender so a conta-alvo.
+            detail={"user_id": str(user.id)},
         )
         raise HTTPException(status_code=401, detail="credenciais invalidas")
 
@@ -179,6 +195,19 @@ async def mfa_verify(payload: MfaVerifyRequest):
             text("SELECT set_config('app.current_tenant_id', :t, true)"),
             {"t": claims["tenant_id"]},
         )
+        # Mesmo achado de auditoria do fix em /v1/auth/login (ver comentario
+        # la): sem esta checagem, uma conta suspensa por uma acao SOAR
+        # DEPOIS de ja ter emitido um mfa_challenge_token (valido por 5
+        # minutos) ainda conseguia completar o login normalmente, desde que
+        # acertasse o codigo TOTP dentro dessa janela. Diferente do login
+        # (etapa 1), aqui ja houve senha certa + segundo fator certo -- nao
+        # ha mais enumeracao a proteger, entao a mensagem pode ser
+        # especifica.
+        user_row = (await session.execute(
+            select(User.is_active).where(User.id == claims["sub"])
+        )).first()
+        if user_row is None or not user_row.is_active:
+            raise HTTPException(status_code=403, detail="conta suspensa")
         role_row = (await session.execute(
             select(Role.name).join(UserRole, UserRole.role_id == Role.id)
             .where(UserRole.user_id == claims["sub"])
