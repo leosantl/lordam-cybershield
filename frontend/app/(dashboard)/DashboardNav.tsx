@@ -56,6 +56,24 @@ export default function DashboardNav({
               Alertas
             </a>
           )}
+
+          {role === "administrador" && (
+            <a
+              href="/usuarios"
+              className="flex items-center rounded-[0.6rem] px-3 py-2 text-[14px] font-medium text-ink-700 transition-colors hover:bg-ink-900/5 hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            >
+              Usuários
+            </a>
+          )}
+
+          {role === "administrador" && (
+            <a
+              href="/chaves-api"
+              className="flex items-center rounded-[0.6rem] px-3 py-2 text-[14px] font-medium text-ink-700 transition-colors hover:bg-ink-900/5 hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            >
+              Chaves de API
+            </a>
+          )}
         </div>
       </nav>
 
