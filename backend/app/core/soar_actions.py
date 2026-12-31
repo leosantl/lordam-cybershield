@@ -17,13 +17,17 @@
 # esta mesma acao, ou por um analista manualmente), ela nao faz nada e
 # nao grava um segundo evento -- evita tanto trabalho redundante quanto
 # ruido duplicado no log a cada vez que o job de deteccao roda enquanto o
-# alerta seguir aberto.
+# alerta seguir aberto. Pela mesma razao, o webhook do Slack (ver
+# app/services/slack_notifier.py) tambem so dispara uma vez por alerta:
+# e chamado dentro do mesmo "if ja tratado, retorna" que protege a acao em
+# si.
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security_events import write_security_event
 from app.models.api_key import ApiKey
 from app.models.user import User
+from app.services.slack_notifier import send_slack_alert
 
 
 async def suspend_user_on_mfa_burst(session: AsyncSession, *, tenant_id: str, subject_id: str) -> None:
@@ -38,6 +42,10 @@ async def suspend_user_on_mfa_burst(session: AsyncSession, *, tenant_id: str, su
         session, tenant_id=tenant_id, event_type="soar.user_suspended",
         detail={"user_id": subject_id, "trigger_rule": "auth.mfa_failed.burst_per_user"},
     )
+    await send_slack_alert(
+        f"🚨 SOAR: usuário `{subject_id}` suspenso automaticamente no tenant `{tenant_id}` "
+        f"(5 falhas de MFA em 10 minutos)."
+    )
 
 
 async def revoke_api_key_on_invalid_burst(session: AsyncSession, *, tenant_id: str, subject_id: str) -> None:
@@ -51,4 +59,8 @@ async def revoke_api_key_on_invalid_burst(session: AsyncSession, *, tenant_id: s
     await write_security_event(
         session, tenant_id=tenant_id, event_type="soar.api_key_revoked",
         detail={"api_key_id": subject_id, "trigger_rule": "auth.api_key_invalid.burst_per_key"},
+    )
+    await send_slack_alert(
+        f"🚨 SOAR: API key `{subject_id}` revogada automaticamente no tenant `{tenant_id}` "
+        f"(5 usos inválidos em 10 minutos)."
     )
