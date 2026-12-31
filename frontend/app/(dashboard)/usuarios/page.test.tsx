@@ -72,3 +72,18 @@ test("shows a generic error message when the invite fails", async () => {
 
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/n[ãa]o foi poss[íi]vel/i));
 });
+
+test("reactivates a suspended account", async () => {
+  const user = { id: "9", email: "preso@lordam.com", tenant_id: "t1" };
+  const fetchMock = mockFetchSequence([
+    { ok: true, status: 200, json: async () => [{ ...user, is_active: false }] },
+    { ok: true, status: 200, json: async () => ({ ...user, is_active: true }) },
+    { ok: true, status: 200, json: async () => [{ ...user, is_active: true }] },
+  ]);
+
+  render(<UsuariosPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /reativar/i }));
+
+  await waitFor(() => expect(screen.getByText("Ativa")).toBeInTheDocument());
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/users/9/reactivate");
+});

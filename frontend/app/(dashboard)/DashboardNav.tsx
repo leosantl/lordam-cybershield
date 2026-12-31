@@ -4,12 +4,16 @@
 // layout.tsx, nunca props arbitrarias como "role" -- quem resolve o papel
 // a partir da sessao agora e layout.tsx (server component, via
 // lib/session.ts), que repassa aqui como prop normal.
+import SessionControls from "./SessionControls";
+
 export default function DashboardNav({
   children,
   role,
+  expiresAt,
 }: {
   children: React.ReactNode;
   role?: string;
+  expiresAt?: number;
 }) {
   return (
     <div className="flex min-h-screen bg-surface-subtle">
@@ -75,6 +79,8 @@ export default function DashboardNav({
             </a>
           )}
         </div>
+
+        <SessionControls expiresAt={expiresAt} />
       </nav>
 
       <main className="flex-1 px-10 py-9">{children}</main>

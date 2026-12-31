@@ -107,12 +107,13 @@ async def login(payload: LoginRequest, request: Request):
             )
         raise HTTPException(status_code=401, detail="credenciais invalidas")
 
+    enrolled = get_vault_client().get_secret(str(user.tenant_id), f"mfa:{user.id}") is not None
     challenge = create_access_token(
         {"sub": str(user.id), "tenant_id": str(user.tenant_id), "email": payload.email,
          "purpose": MFA_CHALLENGE_PURPOSE},
-        expires_minutes=5,
+        # No primeiro acesso ainda e preciso instalar o app e ler o QR code.
+        expires_minutes=5 if enrolled else 15,
     )
-    enrolled = get_vault_client().get_secret(str(user.tenant_id), f"mfa:{user.id}") is not None
     return LoginStep1Response(mfa_required=True, mfa_setup_required=not enrolled, mfa_challenge_token=challenge)
 
 

@@ -1,6 +1,7 @@
 // frontend/app/api/alerts/[id]/route.ts — mesmo padrao de proxy de
 // frontend/app/api/alerts/route.ts, para PATCH /v1/alerts/{id}.
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const token = req.cookies.get("lordam_session")?.value;
@@ -10,8 +11,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const { id } = await params;
   const payload = await req.json();
-  const backendUrl = `${process.env.NEXT_PUBLIC_API_URL}/v1/alerts/${id}`;
-  const res = await fetch(backendUrl, {
+  const url = backendUrl(`/v1/alerts/${id}`);
+  const res = await fetch(url, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),

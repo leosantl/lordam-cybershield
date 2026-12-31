@@ -7,7 +7,7 @@
 // nunca mostrava SIEM/Alertas para ninguem, mesmo um administrador
 // autenticado.
 import DashboardNav from "./DashboardNav";
-import { getSessionRole } from "@/lib/session";
+import { getSessionExpiry, getSessionRole } from "@/lib/session";
 
 export default async function DashboardLayout({
   children,
@@ -15,5 +15,10 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const role = await getSessionRole();
-  return <DashboardNav role={role}>{children}</DashboardNav>;
+  const expiresAt = await getSessionExpiry();
+  return (
+    <DashboardNav role={role} expiresAt={expiresAt}>
+      {children}
+    </DashboardNav>
+  );
 }

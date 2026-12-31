@@ -19,9 +19,10 @@ export default function LoginPage() {
       // O mfa_challenge_token vai em sessionStorage (nunca na URL/historico
       // do navegador) para a proxima etapa ler em /login/mfa.
       sessionStorage.setItem("mfa_challenge_token", result.mfa_challenge_token);
+      sessionStorage.setItem("mfa_setup_required", result.mfa_setup_required ? "1" : "");
       router.push("/login/mfa");
-    } catch {
-      setError("Credenciais inválidas. Verifique o email e a senha e tente novamente.");
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setSubmitting(false);
     }

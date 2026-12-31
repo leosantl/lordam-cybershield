@@ -7,3 +7,9 @@ export async function POST(req: NextRequest) {
   res.cookies.set("lordam_session", access_token, { httpOnly: true, secure: true, sameSite: "strict" });
   return res;
 }
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.delete("lordam_session");
+  return res;
+}
