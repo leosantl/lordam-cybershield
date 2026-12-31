@@ -18,7 +18,9 @@ MAX_REQUESTS = 20
 # nunca o substitui.
 AUTH_WINDOW_SECONDS = 60
 AUTH_MAX_REQUESTS = 5
-_RATE_LIMITED_AUTH_PATHS = frozenset({"/v1/auth/login"})
+# /v1/auth/mfa/verify entra no mesmo limite: sem ele, um codigo de 6 digitos
+# podia ser testado 20 vezes por segundo ate o job de deteccao suspender.
+_RATE_LIMITED_AUTH_PATHS = frozenset({"/v1/auth/login", "/v1/auth/mfa/verify"})
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
@@ -37,12 +39,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.url.path in _RATE_LIMITED_AUTH_PATHS:
             # Le o corpo aqui e cacheia (Starlette guarda em request._body);
             # o handler da rota ainda consegue le-lo normalmente depois.
-            email = ""
+            subject = ""
             try:
-                email = (json.loads(await request.body()) or {}).get("email", "") or ""
+                body = json.loads(await request.body()) or {}
+                subject = (body.get("email") or "").strip().lower() or body.get("mfa_challenge_token") or ""
             except Exception:
                 pass
-            auth_key = f"{request.client.host}:{email.strip().lower()}"
+            auth_key = f"{request.url.path}:{request.client.host}:{subject}"
             auth_bucket = self._auth_hits[auth_key]
             if self._exceeds(auth_bucket, window_seconds=AUTH_WINDOW_SECONDS, max_requests=AUTH_MAX_REQUESTS, now=now):
                 return JSONResponse({"detail": "rate limit excedido"}, status_code=429)

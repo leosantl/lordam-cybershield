@@ -3,7 +3,7 @@ import jwt as pyjwt_module  # alias para nao colidir com o modulo `jwt` externo 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-from app.core.security import decode_access_token, decode_access_token_allow_expired
+from app.core.security import decode_access_token_allow_expired, decode_session_token
 from app.core.security_events import record_security_event_best_effort
 
 EXEMPT_PATHS = {"/healthz", "/readyz", "/docs", "/openapi.json",
@@ -41,7 +41,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"detail": "not authenticated"}, status_code=401)
         raw_token = auth_header.removeprefix("Bearer ")
         try:
-            claims = decode_access_token(raw_token)
+            claims = decode_session_token(raw_token)
         except pyjwt_module.ExpiredSignatureError:
             # Assinatura valida (PyJWT so levanta ExpiredSignatureError
             # DEPOIS de validar a assinatura) -- tenant_id e confiavel.

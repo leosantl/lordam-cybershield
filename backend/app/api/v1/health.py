@@ -4,7 +4,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.core.rbac import require_permission
-from app.core.security import decode_access_token
+from app.core.security import decode_session_token
 from app.models.health import ServiceHealth
 from app.services.api_key_service import authenticate_api_key
 from app.services.heartbeat_service import register_heartbeat
@@ -29,7 +29,7 @@ async def heartbeat(payload: dict, request: Request, db: AsyncSession = Depends(
         if not auth_header.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="not authenticated")
         try:
-            claims = decode_access_token(auth_header.removeprefix("Bearer "))
+            claims = decode_session_token(auth_header.removeprefix("Bearer "))
         except Exception:
             raise HTTPException(status_code=401, detail="invalid token")
         tenant_id = claims["tenant_id"]

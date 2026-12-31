@@ -5,6 +5,7 @@ type UserItem = {
   id: string;
   email: string;
   tenant_id: string;
+  is_active?: boolean;
 };
 
 const ROLE_OPTIONS = [
@@ -24,6 +25,7 @@ export default function UsuariosPage() {
   const [role, setRole] = useState("cliente");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function loadUsers() {
     setLoading(true);
@@ -50,6 +52,16 @@ export default function UsuariosPage() {
     loadUsers();
   }, []);
 
+  async function reactivate(id: string) {
+    setActionError(null);
+    const res = await fetch(`/api/users/${id}/reactivate`, { method: "POST" });
+    if (!res.ok) {
+      setActionError("Não foi possível reativar a conta. Tente novamente.");
+      return;
+    }
+    await loadUsers();
+  }
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
@@ -61,7 +73,11 @@ export default function UsuariosPage() {
         body: JSON.stringify({ email, password, role }),
       });
       if (!res.ok) {
-        setFormError("Não foi possível criar o usuário. Verifique os dados e tente novamente.");
+        setFormError(
+          res.status === 409
+            ? "Não foi possível criar o usuário: esse email já está cadastrado."
+            : "Não foi possível criar o usuário. Use um email válido e uma senha de pelo menos 8 caracteres."
+        );
         return;
       }
       setEmail("");
@@ -161,6 +177,12 @@ export default function UsuariosPage() {
         </p>
       )}
 
+      {actionError && (
+        <p role="alert" className="rounded-2xl bg-danger-50 px-5 py-4 text-[15px] text-danger-600">
+          {actionError}
+        </p>
+      )}
+
       {!forbidden && !error && (
         <div className="overflow-hidden rounded-2xl bg-surface shadow-card">
           <table className="w-full text-left text-[14px]">
@@ -168,12 +190,13 @@ export default function UsuariosPage() {
               <tr className="text-[12px] font-medium text-ink-500">
                 <th className="px-5 py-3.5 font-medium">Email</th>
                 <th className="px-5 py-3.5 font-medium">ID</th>
+                <th className="px-5 py-3.5 font-medium">Situação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-900/[0.06]">
               {loading && (
                 <tr>
-                  <td colSpan={2} className="px-5 py-8 text-center text-[14px] text-ink-500">
+                  <td colSpan={3} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Carregando usuários...
                   </td>
                 </tr>
@@ -181,7 +204,7 @@ export default function UsuariosPage() {
 
               {!loading && users.length === 0 && (
                 <tr>
-                  <td colSpan={2} className="px-5 py-8 text-center text-[14px] text-ink-500">
+                  <td colSpan={3} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Nenhum usuário cadastrado.
                   </td>
                 </tr>
@@ -192,6 +215,22 @@ export default function UsuariosPage() {
                   <tr key={u.id} className="transition-colors hover:bg-ink-900/[0.025]">
                     <td className="px-5 py-3.5 font-medium text-ink-900">{u.email}</td>
                     <td className="px-5 py-3.5 text-ink-500">{u.id}</td>
+                    <td className="px-5 py-3.5">
+                      {u.is_active === false ? (
+                        <span className="flex items-center gap-3">
+                          <span className="font-medium text-danger-600">Suspensa</span>
+                          <button
+                            type="button"
+                            onClick={() => reactivate(u.id)}
+                            className="rounded-full bg-accent-500 px-3 py-1 text-[13px] font-medium text-white hover:bg-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-500/25"
+                          >
+                            Reativar
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="text-ink-500">Ativa</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
             </tbody>

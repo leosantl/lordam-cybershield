@@ -48,3 +48,12 @@ def test_set_secret_preserves_other_keys_of_the_same_tenant(vault):
     vault.set_secret("tenant-d", "outra-chave", "OUTRO-VALOR")
     assert vault.get_secret("tenant-d", "mfa") == "SECRET-D"
     assert vault.get_secret("tenant-d", "outra-chave") == "OUTRO-VALOR"
+
+
+def test_delete_secret_removes_only_that_key(vault):
+    vault.set_secret("tenant-e", "mfa", "SECRET-E")
+    vault.set_secret("tenant-e", "outra-chave", "FICA")
+    vault.delete_secret("tenant-e", "mfa")
+    vault.delete_secret("tenant-e", "chave-que-nao-existe")
+    assert vault.get_secret("tenant-e", "mfa") is None
+    assert vault.get_secret("tenant-e", "outra-chave") == "FICA"

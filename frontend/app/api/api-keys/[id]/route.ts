@@ -4,6 +4,7 @@
 // corpo JSON (nao encontrada) -- por isso nao da para chamar res.json()
 // incondicionalmente como nos outros proxies.
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend";
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const token = req.cookies.get("lordam_session")?.value;
@@ -12,8 +13,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   }
 
   const { id } = await params;
-  const backendUrl = `${process.env.NEXT_PUBLIC_API_URL}/v1/api-keys/${id}`;
-  const res = await fetch(backendUrl, {
+  const url = backendUrl(`/v1/api-keys/${id}`);
+  const res = await fetch(url, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });

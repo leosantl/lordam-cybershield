@@ -96,10 +96,43 @@ class Settings(BaseSettings):
     # cobre o `npm run dev`/`npm start` local do frontend; producao real
     # deve setar CORS_ALLOWED_ORIGINS com o(s) dominio(s) publicados.
     cors_allowed_origins: str = "http://localhost:3000"
+    # Cadastro aberto de novas empresas (POST /v1/auth/register). Sem valor
+    # explicito: aberto em desenvolvimento, FECHADO em producao -- la as
+    # empresas sao criadas pelo operador (app/scripts/manage.py).
+    allow_public_registration: bool | None = None
+
+    @property
+    def registration_open(self) -> bool:
+        if self.allow_public_registration is not None:
+            return self.allow_public_registration
+        return self.environment != "production"
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def check_production_secrets(settings: Settings) -> None:
+    # As migracoes criam as roles do banco com "change_me_in_env" quando a
+    # variavel nao e definida, e este repositorio e publico: subir producao
+    # com esses valores equivale a subir sem senha.
+    if settings.environment != "production":
+        return
+    weak = [
+        name for name in (
+            "database_url_app", "database_url_login_lookup", "database_url_api_key_lookup",
+            "database_url_retention_lookup", "database_url_tenant_lookup",
+        )
+        if not getattr(settings, name) or "change_me" in getattr(settings, name).lower()
+    ]
+    if len(settings.jwt_secret) < 32 or "change_me" in settings.jwt_secret.lower():
+        weak.append("jwt_secret")
+    if "change_me" in settings.vault_master_key.lower():
+        weak.append("vault_master_key")
+    if weak:
+        raise RuntimeError(
+            "ENVIRONMENT=production com segredos ausentes ou padrao: " + ", ".join(weak)
+        )
 
 
 def parse_cors_origins(raw: str) -> list[str]:

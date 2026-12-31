@@ -1,7 +1,7 @@
 # backend/app/main.py
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from app.config import get_settings, parse_cors_origins
+from app.config import check_production_secrets, get_settings, parse_cors_origins
 from app.logging_config import configure_logging
 from app.database import check_db_connection
 from app.middleware.tenant_context import TenantContextMiddleware
@@ -19,8 +19,15 @@ from app.api.v1.dashboard import router as dashboard_router
 from app.jobs.scheduler import start_scheduler
 
 configure_logging()
+check_production_secrets(get_settings())
 
-app = FastAPI(title="LORDAM CyberShield Enterprise API", version="1.0.0-fase1")
+_production = get_settings().environment == "production"
+app = FastAPI(
+    title="LORDAM CyberShield Enterprise API", version="1.0.0-fase1",
+    docs_url=None if _production else "/docs",
+    redoc_url=None if _production else "/redoc",
+    openapi_url=None if _production else "/openapi.json",
+)
 
 # Starlette executa os middlewares na ordem INVERSA a de registro (o ultimo
 # registrado via add_middleware roda primeiro no caminho de entrada da

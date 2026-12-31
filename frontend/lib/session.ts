@@ -7,7 +7,16 @@
 import { cookies } from "next/headers";
 
 export async function getSessionRole(): Promise<string | undefined> {
-  const token = (await cookies()).get("lordam_session")?.value;
+  const claims = readClaims((await cookies()).get("lordam_session")?.value);
+  return typeof claims?.role === "string" ? claims.role : undefined;
+}
+
+export async function getSessionExpiry(): Promise<number | undefined> {
+  const claims = readClaims((await cookies()).get("lordam_session")?.value);
+  return typeof claims?.exp === "number" ? claims.exp : undefined;
+}
+
+export function readClaims(token: string | undefined): Record<string, unknown> | undefined {
   if (!token) return undefined;
 
   const payloadSegment = token.split(".")[1];
@@ -15,9 +24,7 @@ export async function getSessionRole(): Promise<string | undefined> {
 
   try {
     const base64 = payloadSegment.replaceAll("-", "+").replaceAll("_", "/");
-    const json = Buffer.from(base64, "base64").toString("utf-8");
-    const claims = JSON.parse(json);
-    return typeof claims.role === "string" ? claims.role : undefined;
+    return JSON.parse(Buffer.from(base64, "base64").toString("utf-8"));
   } catch {
     return undefined;
   }

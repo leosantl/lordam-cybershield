@@ -1,0 +1,160 @@
+# Produção em uma única VPS. Instalação e atualização: ./infra/scripts/deploy.sh
+# (ver docs/DEPLOY.md). Só o gateway publica portas; banco, busca e backend
+# ficam na rede interna do Docker.
+name: lordam
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-backend-env: &backend-env
+  ENVIRONMENT: production
+  DATABASE_URL_APP: postgresql+asyncpg://lordam_app:${POSTGRES_APP_PASSWORD:?}@db:5432/lordam
+  DATABASE_URL_LOGIN_LOOKUP: postgresql+asyncpg://lordam_login_lookup:${POSTGRES_LOGIN_LOOKUP_PASSWORD:?}@db:5432/lordam
+  DATABASE_URL_API_KEY_LOOKUP: postgresql+asyncpg://lordam_api_key_lookup:${POSTGRES_API_KEY_LOOKUP_PASSWORD:?}@db:5432/lordam
+  DATABASE_URL_RETENTION_LOOKUP: postgresql+asyncpg://lordam_retention_lookup:${POSTGRES_RETENTION_LOOKUP_PASSWORD:?}@db:5432/lordam
+  DATABASE_URL_TENANT_LOOKUP: postgresql+asyncpg://lordam_tenant_lookup:${POSTGRES_TENANT_LOOKUP_PASSWORD:?}@db:5432/lordam
+  JWT_SECRET: ${JWT_SECRET:?}
+  JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-15}
+  VAULT_BACKEND: file
+  VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:?}
+  VAULT_STORAGE_PATH: /data/vault.enc
+  OPENSEARCH_URL: http://opensearch:9200
+  OPENSEARCH_USERNAME: admin
+  OPENSEARCH_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?}
+  APP_BASE_URL: https://${DOMAIN:?}
+  CORS_ALLOWED_ORIGINS: https://${DOMAIN:?}
+  ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION:-false}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-alerts@lordam.local}
+  SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+  SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+
+services:
+  gateway:
+    image: traefik:v3.6
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --accesslog=true
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./gateway/dynamic.prod.yml:/etc/traefik/dynamic.yml:ro
+      - acme_data:/acme
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: lordam_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?}
+      POSTGRES_DB: lordam
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # -h 127.0.0.1: durante a inicialização o servidor só atende no socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lordam_owner", "-d", "lordam"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      discovery.type: single-node
+      # HTTP sem TLS somente dentro da rede interna; a porta não é publicada.
+      plugins.security.ssl.http.enabled: "false"
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?}
+      OPENSEARCH_JAVA_OPTS: ${OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u \"admin:$$OPENSEARCH_INITIAL_ADMIN_PASSWORD\" http://localhost:9200/_cluster/health | grep -q '\"status\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Roda uma vez a cada deploy: cria/atualiza o esquema e os papéis. É o único
+  # serviço que conhece a senha do dono do banco.
+  migrate:
+    build: ../backend
+    image: lordam-backend:local
+    logging: *logging
+    command: sh -c "alembic upgrade head && python -m app.scripts.seed"
+    environment:
+      <<: *backend-env
+      DATABASE_URL_OWNER: postgresql+asyncpg://lordam_owner:${POSTGRES_OWNER_PASSWORD:?}@db:5432/lordam
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+      POSTGRES_LOGIN_LOOKUP_PASSWORD: ${POSTGRES_LOGIN_LOOKUP_PASSWORD:?}
+      POSTGRES_API_KEY_LOOKUP_PASSWORD: ${POSTGRES_API_KEY_LOOKUP_PASSWORD:?}
+      POSTGRES_RETENTION_LOOKUP_PASSWORD: ${POSTGRES_RETENTION_LOOKUP_PASSWORD:?}
+      POSTGRES_TENANT_LOOKUP_PASSWORD: ${POSTGRES_TENANT_LOOKUP_PASSWORD:?}
+    depends_on:
+      db: { condition: service_healthy }
+
+  backend:
+    image: lordam-backend:local
+    pull_policy: never
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *backend-env
+      # Só o gateway e o frontend alcançam esta porta (rede interna).
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - secrets_data:/data
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      opensearch: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://${DOMAIN:?}
+    image: lordam-frontend:local
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      API_INTERNAL_URL: http://backend:8000
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+
+volumes:
+  db_data:
+  opensearch_data:
+  secrets_data:
+  acme_data:

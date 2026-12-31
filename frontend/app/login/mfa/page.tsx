@@ -1,13 +1,35 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { mfaVerify } from "@/lib/api";
+import QRCode from "qrcode";
+import { mfaSetup, mfaVerify } from "@/lib/api";
 
 export default function MfaPage() {
   const router = useRouter();
   const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [enrollment, setEnrollment] = useState<{ qr: string; secret: string } | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
+  const setupStarted = useRef(false);
+
+  // Primeiro acesso: gera o segredo e mostra o QR code. O ref evita duas
+  // chamadas (o modo estrito do React executa o efeito duas vezes em dev).
+  // O QR é desenhado no próprio navegador: o segredo não vai para terceiros.
+  useEffect(() => {
+    if (setupStarted.current || !sessionStorage.getItem("mfa_setup_required")) return;
+    setupStarted.current = true;
+    setEnrolling(true);
+    (async () => {
+      try {
+        const { otpauth_url } = await mfaSetup(sessionStorage.getItem("mfa_challenge_token") ?? "");
+        const secret = new URL(otpauth_url).searchParams.get("secret") ?? "";
+        setEnrollment({ secret, qr: await QRCode.toDataURL(otpauth_url, { width: 200, margin: 1 }) });
+      } catch (err) {
+        setError((err as Error).message);
+      }
+    })();
+  }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -24,9 +46,10 @@ export default function MfaPage() {
         body: JSON.stringify({ access_token: result.access_token }),
       });
       sessionStorage.removeItem("mfa_challenge_token");
+      sessionStorage.removeItem("mfa_setup_required");
       router.push("/");
-    } catch {
-      setError("Código inválido. Verifique o aplicativo autenticador e tente novamente.");
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setSubmitting(false);
     }
@@ -50,7 +73,9 @@ export default function MfaPage() {
             Verificação em duas etapas
           </h1>
           <p className="mt-2 text-[15px] text-ink-500">
-            Informe o código gerado pelo seu aplicativo autenticador.
+            {enrolling
+              ? "Primeiro acesso: leia o QR code com um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password) e digite o código de 6 dígitos."
+              : "Informe o código gerado pelo seu aplicativo autenticador."}
           </p>
         </div>
 
@@ -59,6 +84,16 @@ export default function MfaPage() {
           onSubmit={handleSubmit}
           noValidate
         >
+          {enrollment && (
+            <div className="flex flex-col items-center gap-2 pb-2 text-center">
+              {/* data URL gerada no navegador: next/image não se aplica */}
+              <img src={enrollment.qr} alt="QR code do autenticador" width={200} height={200} />
+              <p className="text-[12px] text-ink-500">Sem câmera? Digite esta chave no aplicativo:</p>
+              <code className="select-all break-all rounded-lg bg-surface-muted px-2.5 py-1.5 text-[13px] text-ink-900">
+                {enrollment.secret}
+              </code>
+            </div>
+          )}
           <div>
             <label htmlFor="totpCode" className="mb-1.5 block text-[13px] font-medium text-ink-600">
               Código de autenticação

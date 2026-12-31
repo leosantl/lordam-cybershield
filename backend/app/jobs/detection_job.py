@@ -58,13 +58,19 @@ async def evaluate_rule_for_tenant_per_subject(session: AsyncSession, *, tenant_
     rows = (await session.execute(
         text(
             "SELECT detail->>:path AS subject_id, count(*) AS c "
-            "FROM security_events "
+            "FROM security_events e "
             "WHERE tenant_id = :t AND event_type = :e AND created_at > :cutoff "
             "AND detail->>:path IS NOT NULL "
+            # Eventos anteriores a ultima resolucao do alerta dessa entidade
+            # ja foram tratados: sem isso, reativar uma conta e o proximo
+            # ciclo do job a suspendia de novo pelos mesmos eventos.
+            "AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.tenant_id = e.tenant_id "
+            "AND a.rule_name = :rule AND a.subject_id = e.detail->>:path "
+            "AND a.resolved_at >= e.created_at) "
             "GROUP BY detail->>:path "
             "HAVING count(*) >= :threshold"
         ),
-        {"path": rule.subject_path, "t": tenant_id, "e": rule.event_type, "cutoff": cutoff, "threshold": rule.threshold},
+        {"rule": rule.rule_name, "path": rule.subject_path, "t": tenant_id, "e": rule.event_type, "cutoff": cutoff, "threshold": rule.threshold},
     )).all()
 
     now = datetime.now(timezone.utc)

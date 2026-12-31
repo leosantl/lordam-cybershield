@@ -37,3 +37,25 @@ test("verifies the TOTP code and establishes the httpOnly session on success", a
 
   vi.unstubAllGlobals();
 });
+
+test("enrolls the authenticator on first access, showing the QR code and key", async () => {
+  sessionStorage.setItem("mfa_challenge_token", "challenge-abc");
+  sessionStorage.setItem("mfa_setup_required", "1");
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ otpauth_url: "otpauth://totp/LORDAM:a%40b.com?secret=JBSWY3DPEHPK3PXP" }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<MfaPage />);
+
+  expect(await screen.findByRole("img", { name: /qr code/i })).toHaveAttribute(
+    "src",
+    expect.stringContaining("data:image/png")
+  );
+  expect(screen.getByText("JBSWY3DPEHPK3PXP")).toBeInTheDocument();
+  expect(fetchMock.mock.calls[0][0]).toContain("/v1/auth/mfa/setup");
+
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});

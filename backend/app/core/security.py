@@ -22,6 +22,21 @@ def decode_access_token(token: str) -> dict:
     settings = get_settings()
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
 
+MFA_CHALLENGE_PURPOSE = "mfa_challenge"
+
+def decode_session_token(token: str) -> dict:
+    # O token de desafio MFA prova apenas a senha: nunca pode valer como sessao.
+    claims = decode_access_token(token)
+    if claims.get("purpose") == MFA_CHALLENGE_PURPOSE:
+        raise jwt.InvalidTokenError("token de desafio MFA nao e token de sessao")
+    return claims
+
+def decode_challenge_token(token: str) -> dict:
+    claims = decode_access_token(token)
+    if claims.get("purpose") != MFA_CHALLENGE_PURPOSE:
+        raise jwt.InvalidTokenError("token nao e um desafio MFA")
+    return claims
+
 def decode_access_token_allow_expired(token: str) -> dict:
     # Usado SOMENTE para extrair claims de um token cuja ASSINATURA e valida
     # mas que falhou por estar expirado -- o PyJWT verifica a assinatura

@@ -76,7 +76,12 @@ async def search_tenant_events(*, tenant_id: str, date_from=None, date_to=None,
             must.append({"term": {"event_type": event_type}})
         if q:
             must.append({"query_string": {"query": q}})
-        body = {"query": {"bool": {"must": must}} if must else {"match_all": {}}}
+        body = {
+            "query": {"bool": {"must": must}} if must else {"match_all": {}},
+            # Mais recente primeiro: sem isto a ordem e a de indexacao, que
+            # muda quando o indice e reconstruido.
+            "sort": [{"created_at": {"order": "desc", "unmapped_type": "date"}}],
+        }
         return get_opensearch_client().search(
             index=_tenant_index_name(tenant_id), body=body, size=limit, from_=offset,
         )

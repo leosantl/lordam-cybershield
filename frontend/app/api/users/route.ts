@@ -3,6 +3,7 @@
 // nunca chega ao JavaScript do navegador (mesmo cuidado de
 // frontend/app/api/alerts/route.ts e frontend/app/api/siem/events/route.ts).
 import { NextRequest, NextResponse } from "next/server";
+import { backendUrl } from "@/lib/backend";
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get("lordam_session")?.value;
@@ -10,8 +11,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ detail: "not authenticated" }, { status: 401 });
   }
 
-  const backendUrl = `${process.env.NEXT_PUBLIC_API_URL}/v1/users`;
-  const res = await fetch(backendUrl, {
+  const url = backendUrl(`/v1/users`);
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = await res.json();
@@ -25,8 +26,8 @@ export async function POST(req: NextRequest) {
   }
 
   const payload = await req.json();
-  const backendUrl = `${process.env.NEXT_PUBLIC_API_URL}/v1/users`;
-  const res = await fetch(backendUrl, {
+  const url = backendUrl(`/v1/users`);
+  const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
