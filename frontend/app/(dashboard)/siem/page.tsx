@@ -29,8 +29,8 @@ function formatSource(source: string) {
 
 function sourceBadgeClass(source: string) {
   return source === "security"
-    ? "bg-danger-50 text-danger-700"
-    : "bg-accent-50 text-accent-700";
+    ? "bg-danger-50 text-danger-600"
+    : "bg-accent-50 text-accent-600";
 }
 
 export default function SiemPage() {
@@ -99,59 +99,59 @@ export default function SiemPage() {
   return (
     <main className="space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold text-ink-900">SIEM</h1>
-        <p className="mt-1 text-sm text-ink-600">
+        <h1 className="text-4xl font-semibold text-ink-900">SIEM</h1>
+        <p className="mt-1.5 text-[15px] text-ink-500">
           Busca de eventos de auditoria e segurança do tenant.
         </p>
       </header>
 
       <form
-        className="flex flex-wrap items-end gap-4 rounded-lg border border-surface-border bg-surface p-4"
+        className="flex flex-wrap items-end gap-4 rounded-2xl bg-surface p-5 shadow-card"
         onSubmit={handleSearch}
       >
         <div>
-          <label htmlFor="dateFrom" className="block text-sm font-medium text-ink-700">
+          <label htmlFor="dateFrom" className="mb-1.5 block text-[13px] font-medium text-ink-600">
             Data inicial
           </label>
           <input
             id="dateFrom"
             type="date"
-            className="mt-1 rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            className="rounded-xl border border-transparent bg-surface-muted px-3.5 py-2 text-[14px] text-ink-900 transition-shadow focus:border-accent-500 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent-500/15"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
           />
         </div>
         <div>
-          <label htmlFor="dateTo" className="block text-sm font-medium text-ink-700">
+          <label htmlFor="dateTo" className="mb-1.5 block text-[13px] font-medium text-ink-600">
             Data final
           </label>
           <input
             id="dateTo"
             type="date"
-            className="mt-1 rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            className="rounded-xl border border-transparent bg-surface-muted px-3.5 py-2 text-[14px] text-ink-900 transition-shadow focus:border-accent-500 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent-500/15"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
           />
         </div>
         <div>
-          <label htmlFor="eventType" className="block text-sm font-medium text-ink-700">
+          <label htmlFor="eventType" className="mb-1.5 block text-[13px] font-medium text-ink-600">
             Tipo de evento
           </label>
           <input
             id="eventType"
-            className="mt-1 rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            className="rounded-xl border border-transparent bg-surface-muted px-3.5 py-2 text-[14px] text-ink-900 transition-shadow placeholder:text-ink-400 focus:border-accent-500 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent-500/15"
             value={eventType}
             onChange={(e) => setEventType(e.target.value)}
             placeholder="auth.login_failed"
           />
         </div>
         <div className="min-w-[14rem] flex-1">
-          <label htmlFor="q" className="block text-sm font-medium text-ink-700">
+          <label htmlFor="q" className="mb-1.5 block text-[13px] font-medium text-ink-600">
             Busca livre
           </label>
           <input
             id="q"
-            className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-ink-900 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            className="w-full rounded-xl border border-transparent bg-surface-muted px-3.5 py-2 text-[14px] text-ink-900 transition-shadow focus:border-accent-500 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent-500/15"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -159,36 +159,33 @@ export default function SiemPage() {
         <button
           type="submit"
           disabled={loading}
-          className="rounded-md bg-accent-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-700 focus:outline-none focus:ring-2 focus:ring-accent-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-full bg-accent-500 px-4 py-2.5 text-[14px] font-medium text-white shadow-sm transition-all hover:bg-accent-600 active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-accent-500/25 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Buscando..." : "Buscar"}
         </button>
       </form>
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700"
-        >
+        <p role="alert" className="rounded-2xl bg-danger-50 px-5 py-4 text-[15px] text-danger-600">
           {error}
         </p>
       )}
 
       {!error && (
-        <div className="overflow-hidden rounded-lg border border-surface-border bg-surface">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-hidden rounded-2xl bg-surface shadow-card">
+          <table className="w-full text-left text-[14px]">
             <thead>
-              <tr className="border-b border-surface-border bg-surface-muted text-xs uppercase tracking-wide text-ink-600">
-                <th className="px-4 py-3 font-medium">Data</th>
-                <th className="px-4 py-3 font-medium">Origem</th>
-                <th className="px-4 py-3 font-medium">Tipo</th>
-                <th className="px-4 py-3 font-medium">Detalhe</th>
+              <tr className="text-[12px] font-medium text-ink-500">
+                <th className="px-5 py-3.5 font-medium">Data</th>
+                <th className="px-5 py-3.5 font-medium">Origem</th>
+                <th className="px-5 py-3.5 font-medium">Tipo</th>
+                <th className="px-5 py-3.5 font-medium">Detalhe</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-border">
+            <tbody className="divide-y divide-ink-900/[0.06]">
               {loading && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={4} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Buscando eventos...
                   </td>
                 </tr>
@@ -196,7 +193,7 @@ export default function SiemPage() {
 
               {!loading && hasSearched && events.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={4} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Nenhum evento encontrado para os filtros informados.
                   </td>
                 </tr>
@@ -204,7 +201,7 @@ export default function SiemPage() {
 
               {!loading && !hasSearched && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={4} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Use os filtros acima e clique em "Buscar" para consultar eventos.
                   </td>
                 </tr>
@@ -212,27 +209,27 @@ export default function SiemPage() {
 
               {!loading &&
                 events.map((event) => (
-                  <tr key={event.id} className="hover:bg-surface-muted/60">
-                    <td className="whitespace-nowrap px-4 py-3 text-ink-700">
+                  <tr key={event.id} className="transition-colors hover:bg-ink-900/[0.025]">
+                    <td className="whitespace-nowrap px-5 py-3.5 text-ink-600">
                       {new Date(event.created_at).toLocaleString("pt-BR")}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${sourceBadgeClass(
+                        className={`inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium ${sourceBadgeClass(
                           event.source
                         )}`}
                       >
                         {formatSource(event.source)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-ink-900">{event.event_type}</td>
-                    <td className="px-4 py-3 text-ink-600">
+                    <td className="px-5 py-3.5 font-medium text-ink-900">{event.event_type}</td>
+                    <td className="px-5 py-3.5 text-ink-600">
                       {event.detail ? (
                         <details>
-                          <summary className="cursor-pointer text-accent-600 hover:text-accent-700">
+                          <summary className="cursor-pointer text-accent-500 hover:text-accent-600">
                             ver detalhe
                           </summary>
-                          <pre className="mt-1 max-w-xs overflow-x-auto whitespace-pre-wrap text-xs text-ink-600">
+                          <pre className="mt-1 max-w-xs overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-muted p-2 text-[12px] text-ink-600">
                             {JSON.stringify(event.detail, null, 2)}
                           </pre>
                         </details>
@@ -246,7 +243,7 @@ export default function SiemPage() {
           </table>
 
           {hasSearched && total > 0 && (
-            <div className="flex items-center justify-between border-t border-surface-border bg-surface-muted px-4 py-3 text-sm text-ink-600">
+            <div className="flex items-center justify-between bg-ink-900/[0.02] px-5 py-3.5 text-[13px] text-ink-600">
               <p>
                 Mostrando {rangeStart}–{rangeEnd} de {total}
               </p>
@@ -255,7 +252,7 @@ export default function SiemPage() {
                   type="button"
                   onClick={() => runSearch(Math.max(0, offset - PAGE_SIZE))}
                   disabled={!canGoPrev}
-                  className="rounded-md border border-surface-border bg-surface px-3 py-1.5 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-full bg-ink-900/[0.06] px-3.5 py-1.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-900/[0.1] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Anterior
                 </button>
@@ -263,7 +260,7 @@ export default function SiemPage() {
                   type="button"
                   onClick={() => runSearch(offset + PAGE_SIZE)}
                   disabled={!canGoNext}
-                  className="rounded-md border border-surface-border bg-surface px-3 py-1.5 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-full bg-ink-900/[0.06] px-3.5 py-1.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-900/[0.1] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Próxima
                 </button>

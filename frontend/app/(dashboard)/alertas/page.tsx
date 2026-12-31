@@ -25,9 +25,9 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function statusBadgeClass(status: string) {
-  if (status === "aberto") return "bg-danger-50 text-danger-700";
-  if (status === "reconhecido") return "bg-accent-50 text-accent-700";
-  return "bg-surface-muted text-ink-600";
+  if (status === "aberto") return "bg-danger-50 text-danger-600";
+  if (status === "reconhecido") return "bg-warning-50 text-warning-600";
+  return "bg-success-50 text-success-600";
 }
 
 const NOTIFICATION_STATUS_LABEL: Record<string, string> = {
@@ -38,9 +38,9 @@ const NOTIFICATION_STATUS_LABEL: Record<string, string> = {
 };
 
 function notificationBadgeClass(status: string) {
-  if (status === "enviado") return "bg-accent-50 text-accent-700";
-  if (status === "falhou" || status === "falhou_definitivo") return "bg-danger-50 text-danger-700";
-  return "bg-surface-muted text-ink-600";
+  if (status === "enviado") return "bg-success-50 text-success-600";
+  if (status === "falhou" || status === "falhou_definitivo") return "bg-danger-50 text-danger-600";
+  return "bg-warning-50 text-warning-600";
 }
 
 export default function AlertasPage() {
@@ -91,35 +91,35 @@ export default function AlertasPage() {
   return (
     <main className="space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold text-ink-900">Alertas</h1>
-        <p className="mt-1 text-sm text-ink-600">
+        <h1 className="text-4xl font-semibold text-ink-900">Alertas</h1>
+        <p className="mt-1.5 text-[15px] text-ink-500">
           Alertas gerados pelas regras de detecção sobre os eventos de segurança do tenant.
         </p>
       </header>
 
       {error && (
-        <p role="alert" className="rounded-md border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+        <p role="alert" className="rounded-2xl bg-danger-50 px-5 py-4 text-[15px] text-danger-600">
           {error}
         </p>
       )}
 
       {!error && (
-        <div className="overflow-hidden rounded-lg border border-surface-border bg-surface">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-hidden rounded-2xl bg-surface shadow-card">
+          <table className="w-full text-left text-[14px]">
             <thead>
-              <tr className="border-b border-surface-border bg-surface-muted text-xs uppercase tracking-wide text-ink-600">
-                <th className="px-4 py-3 font-medium">Regra</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Eventos</th>
-                <th className="px-4 py-3 font-medium">Última ocorrência</th>
-                <th className="px-4 py-3 font-medium">Notificação</th>
-                <th className="px-4 py-3 font-medium">Ações</th>
+              <tr className="text-[12px] font-medium text-ink-500">
+                <th className="px-5 py-3.5 font-medium">Regra</th>
+                <th className="px-5 py-3.5 font-medium">Status</th>
+                <th className="px-5 py-3.5 font-medium">Eventos</th>
+                <th className="px-5 py-3.5 font-medium">Última ocorrência</th>
+                <th className="px-5 py-3.5 font-medium">Notificação</th>
+                <th className="px-5 py-3.5 font-medium">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-border">
+            <tbody className="divide-y divide-ink-900/[0.06]">
               {loading && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={6} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Carregando alertas...
                   </td>
                 </tr>
@@ -127,7 +127,7 @@ export default function AlertasPage() {
 
               {!loading && alerts.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">
+                  <td colSpan={6} className="px-5 py-8 text-center text-[14px] text-ink-500">
                     Nenhum alerta no momento.
                   </td>
                 </tr>
@@ -135,25 +135,25 @@ export default function AlertasPage() {
 
               {!loading &&
                 alerts.map((alert) => (
-                  <tr key={alert.id} className="hover:bg-surface-muted/60">
-                    <td className="px-4 py-3 font-medium text-ink-900">{alert.rule_name}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeClass(alert.status)}`}>
+                  <tr key={alert.id} className="transition-colors hover:bg-ink-900/[0.025]">
+                    <td className="px-5 py-3.5 font-medium text-ink-900">{alert.rule_name}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={`inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium ${statusBadgeClass(alert.status)}`}>
                         {STATUS_LABEL[alert.status] ?? alert.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-ink-700">{alert.event_count}</td>
-                    <td className="px-4 py-3 text-ink-700">
+                    <td className="px-5 py-3.5 text-ink-600">{alert.event_count}</td>
+                    <td className="px-5 py-3.5 text-ink-600">
                       {new Date(alert.last_seen).toLocaleString("pt-BR")}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       {alert.last_notification_status && (
-                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${notificationBadgeClass(alert.last_notification_status)}`}>
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[12px] font-medium ${notificationBadgeClass(alert.last_notification_status)}`}>
                           {NOTIFICATION_STATUS_LABEL[alert.last_notification_status] ?? alert.last_notification_status}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       {alert.status !== "resolvido" && (
                         <div className="flex gap-2">
                           {alert.status === "aberto" && (
@@ -161,7 +161,7 @@ export default function AlertasPage() {
                               type="button"
                               disabled={updatingId === alert.id}
                               onClick={() => updateStatus(alert.id, "reconhecido")}
-                              className="rounded-md border border-surface-border bg-surface px-3 py-1.5 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+                              className="rounded-full bg-ink-900/[0.06] px-3.5 py-1.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-900/[0.1] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Reconhecer
                             </button>
@@ -170,7 +170,7 @@ export default function AlertasPage() {
                             type="button"
                             disabled={updatingId === alert.id}
                             onClick={() => updateStatus(alert.id, "resolvido")}
-                            className="rounded-md bg-accent-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="rounded-full bg-accent-500 px-3.5 py-1.5 text-[13px] font-medium text-white transition-all hover:bg-accent-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             Resolver
                           </button>

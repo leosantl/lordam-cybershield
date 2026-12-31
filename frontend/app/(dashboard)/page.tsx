@@ -50,60 +50,58 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <main className="space-y-6">
+    <main className="space-y-7">
       <header>
-        <h1 className="text-2xl font-semibold text-ink-900">Visão geral</h1>
-        <p className="mt-1 text-sm text-ink-600">
+        <h1 className="text-4xl font-semibold text-ink-900">Visão geral</h1>
+        <p className="mt-1.5 text-[15px] text-ink-500">
           Postura de segurança do tenant nas últimas 24 horas.
         </p>
       </header>
 
       {forbidden && (
-        <p role="alert" className="rounded-md border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+        <p role="alert" className="rounded-2xl bg-danger-50 px-5 py-4 text-[15px] text-danger-600">
           Nenhum módulo disponível para o seu perfil.
         </p>
       )}
 
-      {!forbidden && loading && <p className="text-sm text-ink-500">Carregando resumo...</p>}
+      {!forbidden && loading && <p className="text-[15px] text-ink-500">Carregando resumo...</p>}
 
       {!forbidden && !loading && summary && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <section className="rounded-lg border border-surface-border bg-surface p-4">
-            <h2 className="text-sm font-medium uppercase tracking-wide text-ink-600">
-              Alertas (24h)
-            </h2>
-            <dl className="mt-3 space-y-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <section className="rounded-2xl bg-surface p-5 shadow-card transition-shadow hover:shadow-card-hover">
+            <h2 className="text-[13px] font-medium text-ink-500">Alertas (24h)</h2>
+            <dl className="mt-4 space-y-3">
               {(Object.keys(summary.alerts) as Array<keyof AlertCounts>).map((status) => (
                 <div key={status} className="flex items-center justify-between">
-                  <span className="text-sm text-ink-700">{ALERT_STATUS_LABEL[status]}</span>
-                  <dd className="text-lg font-semibold text-ink-900">{summary.alerts[status]}</dd>
+                  <span className="text-[14px] text-ink-600">{ALERT_STATUS_LABEL[status]}</span>
+                  <dd className="text-[19px] font-semibold tabular-nums text-ink-900">
+                    {summary.alerts[status]}
+                  </dd>
                 </div>
               ))}
             </dl>
           </section>
 
-          <section className="rounded-lg border border-surface-border bg-surface p-4">
-            <h2 className="text-sm font-medium uppercase tracking-wide text-ink-600">
-              Eventos SIEM (24h)
-            </h2>
-            <p className="mt-3 text-3xl font-semibold text-ink-900">
+          <section className="rounded-2xl bg-surface p-5 shadow-card transition-shadow hover:shadow-card-hover">
+            <h2 className="text-[13px] font-medium text-ink-500">Eventos SIEM (24h)</h2>
+            <p className="mt-4 text-4xl font-semibold tabular-nums text-ink-900">
               {summary.siem_unavailable ? (
-                <span className="text-base font-medium text-danger-700">Indisponível</span>
+                <span className="text-base font-medium text-danger-600">Indisponível</span>
               ) : (
                 summary.siem_event_count
               )}
             </p>
           </section>
 
-          <section className="rounded-lg border border-surface-border bg-surface p-4">
-            <h2 className="text-sm font-medium uppercase tracking-wide text-ink-600">
-              Notificações (24h)
-            </h2>
-            <dl className="mt-3 space-y-2">
+          <section className="rounded-2xl bg-surface p-5 shadow-card transition-shadow hover:shadow-card-hover">
+            <h2 className="text-[13px] font-medium text-ink-500">Notificações (24h)</h2>
+            <dl className="mt-4 space-y-3">
               {(Object.keys(summary.notifications) as Array<keyof NotificationCounts>).map((status) => (
                 <div key={status} className="flex items-center justify-between">
-                  <span className="text-sm text-ink-700">{NOTIFICATION_STATUS_LABEL[status]}</span>
-                  <dd className="text-lg font-semibold text-ink-900">{summary.notifications[status]}</dd>
+                  <span className="text-[14px] text-ink-600">{NOTIFICATION_STATUS_LABEL[status]}</span>
+                  <dd className="text-[19px] font-semibold tabular-nums text-ink-900">
+                    {summary.notifications[status]}
+                  </dd>
                 </div>
               ))}
             </dl>
