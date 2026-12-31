@@ -8,12 +8,15 @@
 # test_detection_job.py (insercao direta via text(), RLS setado por
 # set_config a cada passo).
 import json
+import threading
 import uuid
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from sqlalchemy import select, text
 
+from app.config import get_settings
 from app.core.detection_rules import DETECTION_RULES
 from app.core.security import hash_password
 from app.database import AsyncSessionLocal
@@ -208,3 +211,48 @@ async def test_events_without_subject_detail_are_ignored():
         await _set_tenant(session, tid)
         rows = (await session.execute(select(Alert).where(Alert.tenant_id == tid))).scalars().all()
         assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_mfa_failed_burst_posts_to_slack_webhook_when_configured(monkeypatch):
+    # app/services/slack_notifier.py -- a chamada ao webhook esta dentro
+    # da mesma acao SOAR (app/core/soar_actions.py), entao este teste cobre
+    # o fluxo ponta a ponta: evento -> alerta por entidade -> suspensao ->
+    # POST real para um servidor HTTP local (nao um mock da lib httpx).
+    requests: list[dict] = []
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            requests.append(json.loads(self.rfile.read(length)))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", f"http://{host}:{port}/webhook")
+    get_settings.cache_clear()
+    try:
+        async with AsyncSessionLocal() as session:
+            tid = await _create_tenant(session, "SoarSlack1")
+            uid = await _create_user(session, tid, "vitima@soarslack1.com")
+            await _insert_events_with_detail(session, tid, "auth.mfa_failed", "user_id", uid, 5)
+
+            await _set_tenant(session, tid)
+            alerts = await evaluate_rule_for_tenant_per_subject(session, tenant_id=str(tid), rule=_MFA_RULE)
+            await session.commit()
+            assert len(alerts) == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+        get_settings.cache_clear()
+
+    assert len(requests) == 1
+    assert str(uid) in requests[0]["text"]
+    assert "suspenso" in requests[0]["text"]

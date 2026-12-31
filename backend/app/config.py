@@ -75,6 +75,17 @@ class Settings(BaseSettings):
     vault_token: str = ""
     vault_mount_point: str = "secret"
     environment: str = "development"
+    # Webhook do Slack (Incoming Webhook, ver
+    # https://api.slack.com/messaging/webhooks) para alertas criticos --
+    # as duas acoes SOAR (ver app/core/soar_actions.py), que ja representam
+    # algo grave o suficiente para o sistema agir sozinho. Diferente do
+    # e-mail (Fase 4), que so sai no proximo ciclo do job de despacho (ate
+    # 2 minutos, ver app/jobs/scheduler.py), isso chega como push imediato
+    # -- pensado para quem e a unica pessoa de plantao e nao fica o dia
+    # inteiro com a caixa de entrada aberta. Vazio (default) desativa o
+    # envio, mesmo padrao de smtp_* acima: nao quebra ambientes/CI que
+    # ainda nao configuraram isso.
+    slack_webhook_url: str = ""
 
 @lru_cache
 def get_settings() -> Settings:
