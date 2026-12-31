@@ -15,16 +15,26 @@ export default function DashboardNav({
     <div className="flex min-h-screen bg-surface-subtle">
       <nav
         aria-label="Navegação principal"
-        className="w-56 shrink-0 space-y-6 border-r border-surface-border bg-surface p-4"
+        className="sticky top-0 h-screen w-60 shrink-0 space-y-6 border-r border-black/5 bg-surface/70 p-5 backdrop-blur-xl"
       >
-        <p className="text-sm font-medium uppercase tracking-wide text-accent-600">
-          LORDAM
-        </p>
+        <div className="flex items-center gap-2 px-1">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-ink-900">
+            <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 text-white" aria-hidden="true">
+              <path
+                d="M12 2.5 4 6v5.5c0 5.2 3.4 9.4 8 10.5 4.6-1.1 8-5.3 8-10.5V6l-8-3.5Z"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <p className="text-[13px] font-semibold text-ink-900">LORDAM</p>
+        </div>
 
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <a
             href="/"
-            className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+            className="flex items-center rounded-[0.6rem] px-3 py-2 text-[14px] font-medium text-ink-700 transition-colors hover:bg-ink-900/5 hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
           >
             Visão geral
           </a>
@@ -32,7 +42,7 @@ export default function DashboardNav({
           {(role === "administrador" || role === "analista") && (
             <a
               href="/siem"
-              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+              className="flex items-center rounded-[0.6rem] px-3 py-2 text-[14px] font-medium text-ink-700 transition-colors hover:bg-ink-900/5 hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
             >
               SIEM
             </a>
@@ -41,7 +51,7 @@ export default function DashboardNav({
           {(role === "administrador" || role === "analista") && (
             <a
               href="/alertas"
-              className="block rounded-md px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-surface-muted hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
+              className="flex items-center rounded-[0.6rem] px-3 py-2 text-[14px] font-medium text-ink-700 transition-colors hover:bg-ink-900/5 hover:text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-500/40"
             >
               Alertas
             </a>
@@ -49,7 +59,7 @@ export default function DashboardNav({
         </div>
       </nav>
 
-      <main className="flex-1 p-8">{children}</main>
+      <main className="flex-1 px-10 py-9">{children}</main>
     </div>
   );
 }
