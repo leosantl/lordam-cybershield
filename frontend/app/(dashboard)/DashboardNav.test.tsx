@@ -53,3 +53,19 @@ test("shows SIEM and Alertas links for administrador role", () => {
   expect(screen.getByText(/^siem$/i)).toBeInTheDocument();
   expect(screen.getByText(/^alertas$/i)).toBeInTheDocument();
 });
+
+test("hides Usuários/Chaves de API links for analista and cliente roles", () => {
+  const { rerender } = render(<DashboardNav role="cliente">{null}</DashboardNav>);
+  expect(screen.queryByText(/^usuários$/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^chaves de api$/i)).not.toBeInTheDocument();
+
+  rerender(<DashboardNav role="analista">{null}</DashboardNav>);
+  expect(screen.queryByText(/^usuários$/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^chaves de api$/i)).not.toBeInTheDocument();
+});
+
+test("shows Usuários and Chaves de API links for administrador role", () => {
+  render(<DashboardNav role="administrador">{null}</DashboardNav>);
+  expect(screen.getByText(/^usuários$/i)).toBeInTheDocument();
+  expect(screen.getByText(/^chaves de api$/i)).toBeInTheDocument();
+});
