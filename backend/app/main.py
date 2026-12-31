@@ -1,5 +1,7 @@
 # backend/app/main.py
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from app.config import get_settings, parse_cors_origins
 from app.logging_config import configure_logging
 from app.database import check_db_connection
 from app.middleware.tenant_context import TenantContextMiddleware
@@ -40,6 +42,22 @@ app.add_middleware(TenantContextMiddleware)
 # correlation id e log estruturado para TODAS as requisicoes, mesmo as
 # bloqueadas por esses middlewares.
 app.add_middleware(RequestIdMiddleware)
+# CORSMiddleware registrado por ULTIMO de proposito (mesma regra de ordem
+# documentada acima): isso o torna o mais externo de todos, antes ate do
+# RequestIdMiddleware. E necessario para que o preflight OPTIONS do
+# navegador seja respondido diretamente por ele (sem ser barrado por
+# rate limit/tenant context) e para que o header Access-Control-Allow-Origin
+# va em TODA resposta, inclusive as que erram dentro dos middlewares
+# internos. Achado real (nao hipotetico): sem isso, nenhum navegador
+# deixa o frontend chamar esta API de outra origem -- ver config.py,
+# cors_allowed_origins.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=parse_cors_origins(get_settings().cors_allowed_origins),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(auth_router)
 app.include_router(tenants_router)
 app.include_router(audit_router)

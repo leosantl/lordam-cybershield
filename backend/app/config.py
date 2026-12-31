@@ -86,7 +86,26 @@ class Settings(BaseSettings):
     # envio, mesmo padrao de smtp_* acima: nao quebra ambientes/CI que
     # ainda nao configuraram isso.
     slack_webhook_url: str = ""
+    # Origens liberadas para CORS (separadas por virgula) -- achado real,
+    # verificado num navegador de verdade (nao um teste automatizado): sem
+    # isso, NENHUM navegador deixa o frontend (outra origem, ex.
+    # localhost:3000) chamar esta API (localhost:8000), porque nao existe
+    # nenhum proxy reverso ligando os dois sob o mesmo dominio (ver
+    # infra/docker-compose.yml, que nao sobe nem frontend nem backend, e o
+    # gateway/Traefik la dentro nao tem nenhuma rota configurada). Default
+    # cobre o `npm run dev`/`npm start` local do frontend; producao real
+    # deve setar CORS_ALLOWED_ORIGINS com o(s) dominio(s) publicados.
+    cors_allowed_origins: str = "http://localhost:3000"
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def parse_cors_origins(raw: str) -> list[str]:
+    # app/main.py chama isto sobre settings.cors_allowed_origins.
+    # Filtra entradas vazias (virgula sobrando, trailing comma) e tira
+    # espaco em volta, para nao gerar uma origem invalida tipo "" ou
+    # " https://x.com" que o CORSMiddleware nunca bateria com o header
+    # Origin real do navegador.
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]

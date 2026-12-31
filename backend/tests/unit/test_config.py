@@ -1,5 +1,5 @@
 # backend/tests/unit/test_config.py
-from app.config import get_settings
+from app.config import get_settings, parse_cors_origins
 
 def test_settings_reads_env(monkeypatch):
     monkeypatch.setenv("DATABASE_URL_APP", "postgresql+asyncpg://u:p@localhost/db")
@@ -59,6 +59,32 @@ def test_settings_has_tenant_lookup_url_field(monkeypatch):
         # acima: sem isso, o Settings cacheado com VAULT_MASTER_KEY="k"
         # (invalido) corrompe get_settings() para o resto do processo pytest.
         get_settings.cache_clear()
+
+def test_settings_has_cors_allowed_origins_default(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL_APP", "postgresql+asyncpg://u:p@localhost/db")
+    monkeypatch.setenv("JWT_SECRET", "s3cr3t")
+    monkeypatch.setenv("VAULT_MASTER_KEY", "k")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().cors_allowed_origins == "http://localhost:3000"
+    finally:
+        get_settings.cache_clear()
+
+def test_parse_cors_origins_splits_trims_and_drops_empty_entries():
+    # Achado real (navegador de verdade, nao teste automatizado): sem
+    # CORSMiddleware configurado, nenhum navegador deixa o frontend chamar
+    # esta API de outra origem. Essa funcao decide exatamente quais origens
+    # o CORSMiddleware aceita (ver app/main.py) -- uma entrada mal
+    # formatada (espaco sobrando, virgula dupla) geraria uma origem que
+    # nunca bate com o header Origin real do navegador.
+    assert parse_cors_origins("http://localhost:3000") == ["http://localhost:3000"]
+    assert parse_cors_origins("https://a.example.com, https://b.example.com") == [
+        "https://a.example.com", "https://b.example.com",
+    ]
+    assert parse_cors_origins("https://a.example.com,,https://b.example.com,") == [
+        "https://a.example.com", "https://b.example.com",
+    ]
+    assert parse_cors_origins("") == []
 
 def test_settings_has_smtp_and_app_base_url_defaults(monkeypatch):
     monkeypatch.setenv("DATABASE_URL_APP", "postgresql+asyncpg://u:p@localhost/db")
