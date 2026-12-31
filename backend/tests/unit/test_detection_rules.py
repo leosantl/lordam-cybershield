@@ -11,6 +11,7 @@ def test_detection_rules_cover_login_mfa_and_api_key_bursts():
         # SOAR: regras-irmas por entidade (ver app/core/soar_actions.py).
         "auth.mfa_failed.burst_per_user",
         "auth.api_key_invalid.burst_per_key",
+        "auth.login_failed.burst_per_user",
     }
 
 
@@ -44,3 +45,7 @@ def test_soar_rules_have_subject_path_and_action():
     api_key_rule = by_name["auth.api_key_invalid.burst_per_key"]
     assert api_key_rule.subject_path == "api_key_id"
     assert api_key_rule.action is not None
+
+    login_rule = by_name["auth.login_failed.burst_per_user"]
+    assert login_rule.subject_path == "user_id"
+    assert login_rule.action is not None

@@ -2,7 +2,11 @@
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-from app.core.soar_actions import revoke_api_key_on_invalid_burst, suspend_user_on_mfa_burst
+from app.core.soar_actions import (
+    revoke_api_key_on_invalid_burst,
+    suspend_user_on_login_failed_burst,
+    suspend_user_on_mfa_burst,
+)
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,10 @@ DETECTION_RULES: list[DetectionRule] = [
     DetectionRule(
         rule_name="auth.mfa_failed.burst_per_user", event_type="auth.mfa_failed",
         threshold=5, window_minutes=10, subject_path="user_id", action=suspend_user_on_mfa_burst,
+    ),
+    DetectionRule(
+        rule_name="auth.login_failed.burst_per_user", event_type="auth.login_failed",
+        threshold=5, window_minutes=10, subject_path="user_id", action=suspend_user_on_login_failed_burst,
     ),
     DetectionRule(
         rule_name="auth.api_key_invalid.burst_per_key", event_type="auth.api_key_invalid",

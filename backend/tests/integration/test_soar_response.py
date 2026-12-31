@@ -28,6 +28,7 @@ from app.models.user import User
 
 _MFA_RULE = next(r for r in DETECTION_RULES if r.rule_name == "auth.mfa_failed.burst_per_user")
 _API_KEY_RULE = next(r for r in DETECTION_RULES if r.rule_name == "auth.api_key_invalid.burst_per_key")
+_LOGIN_FAILED_RULE = next(r for r in DETECTION_RULES if r.rule_name == "auth.login_failed.burst_per_user")
 
 
 async def _set_tenant(session, tenant_id):
@@ -147,6 +148,33 @@ async def test_api_key_invalid_burst_revokes_the_specific_key():
         ), {"t": str(tid)})).first()
         assert event_row is not None
         assert event_row.detail["api_key_id"] == str(kid)
+
+
+@pytest.mark.asyncio
+async def test_login_failed_burst_suspends_the_specific_user():
+    async with AsyncSessionLocal() as session:
+        tid = await _create_tenant(session, "SoarLogin1")
+        uid = await _create_user(session, tid, "vitima@soarlogin1.com")
+        await _insert_events_with_detail(session, tid, "auth.login_failed", "user_id", uid, 5)
+
+        await _set_tenant(session, tid)
+        alerts = await evaluate_rule_for_tenant_per_subject(session, tenant_id=str(tid), rule=_LOGIN_FAILED_RULE)
+        await session.commit()
+
+        assert len(alerts) == 1
+        assert alerts[0].subject_id == str(uid)
+        assert alerts[0].rule_name == "auth.login_failed.burst_per_user"
+
+        await _set_tenant(session, tid)
+        user_row = (await session.execute(select(User).where(User.id == uid))).scalar_one()
+        assert user_row.is_active is False
+
+        event_row = (await session.execute(text(
+            "SELECT detail FROM security_events WHERE tenant_id = :t AND event_type = 'soar.user_suspended' "
+            "AND detail->>'trigger_rule' = 'auth.login_failed.burst_per_user'"
+        ), {"t": str(tid)})).first()
+        assert event_row is not None
+        assert event_row.detail["user_id"] == str(uid)
 
 
 @pytest.mark.asyncio
