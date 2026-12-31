@@ -9,9 +9,10 @@ export function proxy(req: NextRequest) {
   if (typeof exp === "number" && exp * 1000 > Date.now()) {
     return NextResponse.next();
   }
-  // Location relativo: atrás do proxy reverso, req.url traz o endereço
-  // interno do container, não o domínio público.
-  return new NextResponse(null, { status: 307, headers: { Location: "/login" } });
+  const url = req.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = "";
+  return NextResponse.redirect(url);
 }
 
 export const config = {

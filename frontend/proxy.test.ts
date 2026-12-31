@@ -10,7 +10,7 @@ function request(exp?: number) {
 test("redirects to /login without a session", () => {
   const res = proxy(request());
   expect(res.status).toBe(307);
-  expect(res.headers.get("location")).toBe("/login");
+  expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
 });
 
 test("redirects to /login when the session expired", () => {

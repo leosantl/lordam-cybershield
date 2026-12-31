@@ -54,6 +54,10 @@ async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db), u
 async def reactivate(
     user_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(require_permission("users.manage"))
 ):
+    # A sessao aberta sobrevive a suspensao ate expirar: sem isto, uma conta
+    # suspensa se reativaria sozinha.
+    if str(user_id) == user["user_id"]:
+        raise HTTPException(status_code=403, detail="outro administrador precisa reativar esta conta")
     target = await reactivate_user(db, tenant_id=user["tenant_id"], user_id=user_id, resolved_by=user["user_id"])
     if target is None:
         raise HTTPException(status_code=404, detail="usuario nao encontrado")

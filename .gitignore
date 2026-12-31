@@ -21,3 +21,7 @@ infra/gateway/certs/*.key
 dist/
 build/
 *.tsbuildinfo
+
+# Produção: segredos e backups locais
+infra/.env.production*
+infra/backups/

@@ -5,12 +5,14 @@
 #   python -m app.scripts.manage reactivate-user --email a@b.com
 #   python -m app.scripts.manage reset-mfa --email a@b.com
 #   python -m app.scripts.manage reset-password --email a@b.com
+#   python -m app.scripts.manage reindex-search
 # create-tenant e reset-password pedem a senha no terminal (ou le uma linha com --password-stdin),
 # para ela nunca ficar no historico do shell.
 import argparse
 import asyncio
 import getpass
 import sys
+from datetime import datetime, timezone
 
 from sqlalchemy import text
 
@@ -18,6 +20,8 @@ from app.core.security import hash_password
 from app.core.security_events import write_security_event
 from app.database import AsyncSessionLocal, engine_login_lookup
 from app.schemas.auth import RegisterRequest
+from app.services.opensearch_client import index_event_async
+from app.services.search_reindex import reindex_all
 from app.services.tenant_service import create_tenant_with_admin
 from app.services.user_service import reactivate_user
 from app.services.vault_client import get_vault_client
@@ -31,6 +35,18 @@ async def _accounts(email: str) -> list:
     if not rows:
         raise SystemExit(f"nenhuma conta com o e-mail {email}")
     return rows
+
+
+async def _audit(session, tenant_id: str, event_type: str, user_id: str) -> None:
+    # Grava no Postgres e espera a indexacao (o processo termina em seguida),
+    # para a operacao aparecer no SIEM da empresa.
+    detail = {"user_id": user_id}
+    await write_security_event(session, tenant_id=tenant_id, event_type=event_type, detail=detail)
+    await session.commit()
+    await index_event_async(tenant_id, "security", {
+        "event_type": event_type, "ip_address": None, "detail": detail,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
 
 
 async def create_tenant(*, name: str, email: str, password: str) -> None:
@@ -50,11 +66,7 @@ async def reactivate(*, email: str) -> None:
                 text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(row.tenant_id)}
             )
             await reactivate_user(session, tenant_id=str(row.tenant_id), user_id=row.id, resolved_by=None)
-            await write_security_event(
-                session, tenant_id=str(row.tenant_id), event_type="operator.user_reactivated",
-                detail={"user_id": str(row.id)},
-            )
-            await session.commit()
+            await _audit(session, str(row.tenant_id), "operator.user_reactivated", str(row.id))
         print(f"conta reativada: tenant={row.tenant_id} usuario={row.id}")
 
 
@@ -67,11 +79,7 @@ async def reset_mfa(*, email: str) -> None:
             await session.execute(
                 text("SELECT set_config('app.current_tenant_id', :t, true)"), {"t": str(row.tenant_id)}
             )
-            await write_security_event(
-                session, tenant_id=str(row.tenant_id), event_type="operator.mfa_reset",
-                detail={"user_id": str(row.id)},
-            )
-            await session.commit()
+            await _audit(session, str(row.tenant_id), "operator.mfa_reset", str(row.id))
         print(f"MFA apagado: no proximo login a conta cadastra um novo. usuario={row.id}")
 
 
@@ -87,11 +95,7 @@ async def reset_password(*, email: str, password: str) -> None:
                 text("UPDATE users SET password_hash = :h, updated_at = now() WHERE id = :id"),
                 {"h": hash_password(password), "id": row.id},
             )
-            await write_security_event(
-                session, tenant_id=str(row.tenant_id), event_type="operator.password_reset",
-                detail={"user_id": str(row.id)},
-            )
-            await session.commit()
+            await _audit(session, str(row.tenant_id), "operator.password_reset", str(row.id))
         print(f"senha redefinida: tenant={row.tenant_id} usuario={row.id}")
 
 
@@ -116,12 +120,15 @@ def main() -> None:
     password_reset.add_argument("--password-stdin", action="store_true")
     for command in ("reactivate-user", "reset-mfa"):
         sub.add_parser(command).add_argument("--email", required=True)
+    sub.add_parser("reindex-search")
     args = parser.parse_args()
 
     if args.command == "create-tenant":
         asyncio.run(create_tenant(name=args.name, email=args.email, password=_read_password(args.password_stdin)))
     elif args.command == "reset-password":
         asyncio.run(reset_password(email=args.email, password=_read_password(args.password_stdin)))
+    elif args.command == "reindex-search":
+        print(f"busca reconstruida: {asyncio.run(reindex_all())} eventos")
     elif args.command == "reactivate-user":
         asyncio.run(reactivate(email=args.email))
     else:

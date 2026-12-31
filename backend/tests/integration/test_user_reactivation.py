@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
 from app.core.detection_rules import DETECTION_RULES
+from app.core.security import create_access_token
 from app.database import AsyncSessionLocal
 from app.jobs.detection_job import evaluate_rule_for_tenant_per_subject
 from app.main import app
@@ -36,11 +37,9 @@ async def _is_active(tenant_id, user_id):
         return (await session.execute(select(User.is_active).where(User.id == user_id))).scalar_one()
 
 
-def _admin_headers(client, registered_user):
-    from app.core.security import create_access_token
-
+def _admin_headers(registered_user, sub):
     token = create_access_token({
-        "sub": registered_user["id"], "tenant_id": registered_user["tenant_id"], "role": "administrador",
+        "sub": sub, "tenant_id": registered_user["tenant_id"], "role": "administrador",
     })
     return {"Authorization": f"Bearer {token}"}
 
@@ -49,10 +48,17 @@ def _admin_headers(client, registered_user):
 async def test_reactivation_unlocks_account_and_old_events_do_not_resuspend(registered_user):
     client = TestClient(app)
     tid, uid, email = registered_user["tenant_id"], registered_user["id"], registered_user["email"]
+    other = client.post("/v1/users", headers=_admin_headers(registered_user, uid), json={
+        "email": f"outro-{uuid.uuid4().hex[:8]}@example.com", "password": "Secret123!", "role": "administrador",
+    }).json()["id"]
     await _fail_login_and_detect(client, email, tid, 5)
     assert await _is_active(tid, uid) is False
 
-    resp = client.post(f"/v1/users/{uid}/reactivate", headers=_admin_headers(client, registered_user))
+    own = client.post(f"/v1/users/{uid}/reactivate", headers=_admin_headers(registered_user, uid))
+    assert own.status_code == 403
+    assert await _is_active(tid, uid) is False
+
+    resp = client.post(f"/v1/users/{uid}/reactivate", headers=_admin_headers(registered_user, other))
     assert resp.status_code == 200
     assert resp.json()["is_active"] is True
 

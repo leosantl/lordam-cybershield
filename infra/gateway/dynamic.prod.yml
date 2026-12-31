@@ -1,0 +1,33 @@
+# Rotas de produção do Traefik (modelo Go: o domínio vem da variável DOMAIN).
+http:
+  routers:
+    api:
+      rule: 'Host(`{{ env "DOMAIN" }}`) && (PathPrefix(`/v1/`) || Path(`/healthz`) || Path(`/readyz`))'
+      entryPoints: [websecure]
+      service: backend
+      middlewares: [security-headers]
+      tls:
+        certResolver: letsencrypt
+    web:
+      rule: 'Host(`{{ env "DOMAIN" }}`)'
+      entryPoints: [websecure]
+      service: frontend
+      middlewares: [security-headers]
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    security-headers:
+      headers:
+        stsSeconds: 31536000
+        frameDeny: true
+        contentTypeNosniff: true
+        referrerPolicy: no-referrer
+  services:
+    backend:
+      loadBalancer:
+        servers:
+          - url: http://backend:8000
+    frontend:
+      loadBalancer:
+        servers:
+          - url: http://frontend:3000
