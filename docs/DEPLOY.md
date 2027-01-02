@@ -8,6 +8,9 @@
   para o IP do servidor.
 - Portas **22, 80 e 443** liberadas no firewall do provedor. Nenhuma outra
   precisa estar aberta.
+- Um servidor **só para este sistema**. Se as portas 80 ou 443 já estiverem em
+  uso, ou se houver outro projeto Docker chamado `lordam`, o instalador para
+  antes de alterar qualquer coisa.
 
 ## Instalação
 

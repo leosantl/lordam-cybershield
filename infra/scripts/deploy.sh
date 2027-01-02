@@ -13,6 +13,29 @@ die() { echo "ERRO: $*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "rode como root (sudo)."
 
+# Antes de alterar qualquer coisa: esta máquina já está em uso por outro sistema?
+gateway_ativo=
+if command -v docker >/dev/null 2>&1; then
+  docker info >/dev/null 2>&1 || die "o Docker está instalado, mas não responde. Nada foi alterado."
+  projeto="label=com.docker.compose.project=lordam"
+  # O 'up --remove-orphans' abaixo apagaria containers de outro projeto "lordam".
+  alheios=$(docker ps -a --filter "$projeto" \
+    --format '{{.Names}} ({{.Label "com.docker.compose.project.config_files"}})' |
+    grep -vF "($infra/docker-compose.prod.yml)" || true)
+  [ -z "$alheios" ] || die "já existem containers de um projeto Docker chamado \"lordam\" instalado de outro lugar:
+$alheios
+Nada foi alterado. Se for este mesmo sistema, rode o deploy.sh da pasta original."
+  gateway_ativo=$(docker ps -q --filter "$projeto" --filter label=com.docker.compose.service=gateway)
+fi
+# Numa atualização, quem ocupa as portas é o nosso próprio gateway.
+if [ -z "$gateway_ativo" ]; then
+  command -v ss >/dev/null 2>&1 || die "falta o comando 'ss' (apt-get install iproute2). Nada foi alterado."
+  ocupadas=$(ss -Hltnp '( sport = :80 or sport = :443 )') || die "não foi possível verificar as portas 80 e 443. Nada foi alterado."
+  [ -z "$ocupadas" ] || die "as portas 80 e/ou 443 já estão em uso por outro programa:
+$ocupadas
+Nada foi alterado. Use uma máquina separada para o LORDAM CyberShield."
+fi
+
 if ! command -v curl >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
   apt-get update
   apt-get install -y curl openssl
